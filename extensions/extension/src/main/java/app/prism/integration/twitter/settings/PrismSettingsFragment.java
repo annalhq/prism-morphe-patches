@@ -16,6 +16,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import app.prism.integration.twitter.api.PrismCaptureJob;
 import app.prism.integration.twitter.api.PrismConnection;
 import app.prism.integration.twitter.api.PrismConnectionClient;
 import app.prism.integration.twitter.api.PrismConnectionStore;
@@ -103,8 +104,10 @@ public final class PrismSettingsFragment extends Fragment {
     }
 
     private void disconnect(Screen current) {
+        Context app = current.root.getContext().getApplicationContext();
         run(current, "disconnecting", "disconnect_failed", store -> {
             store.clear();
+            PrismCaptureJob.clearPending(app);
             return Status.from(null, "disconnected");
         });
     }

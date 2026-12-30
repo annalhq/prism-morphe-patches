@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.net.ProtocolException;
 import java.net.URI;
 import java.util.UUID;
+import java.util.function.Consumer;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -30,6 +32,10 @@ public final class PrismCaptureClient {
 
     /** Submits one save and waits for Prism's reply. Call on a background thread. */
     public PrismCaptureResult capture(String token, PrismCaptureRequest capture) throws IOException {
+        return capture(token, capture, call -> {});
+    }
+
+    PrismCaptureResult capture(String token, PrismCaptureRequest capture, Consumer<Call> onCall) throws IOException {
         Request.Builder request = PrismHttp.authenticatedRequest(origin, BOOKMARKS_PATH, token);
         String json;
         try {
@@ -37,7 +43,9 @@ public final class PrismCaptureClient {
         } catch (JSONException error) {
             throw new ProtocolException("Could not encode the Prism capture request.");
         }
-        try (Response response = http.newCall(request.post(RequestBody.create(json, PrismHttp.JSON)).build()).execute()) {
+        Call call = http.newCall(request.post(RequestBody.create(json, PrismHttp.JSON)).build());
+        onCall.accept(call);
+        try (Response response = call.execute()) {
             int code = response.code();
             if (code != 200 && code != 409) {
                 throw new HttpError(PrismHttp.httpError(response, token));

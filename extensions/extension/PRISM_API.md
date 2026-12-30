@@ -46,6 +46,14 @@ On Android, `PrismConnectionClient.pairingOrigin` previews the instance URL from
 
 `PrismConnectionStore` saves the instance origin, connection ID, and token as one authenticated ciphertext using a dedicated Android Keystore AES-GCM key. It writes the encrypted record atomically in NewX's credential-protected no-backup directory. `load` returns the local pairing or `null` when none is saved. A missing key or damaged record fails the read. `clear` removes the local key and record. Account revocation in Prism invalidates the server token. Pairing and local reset are available under **Piko Settings → Prism → Connection**. [Android Keystore](https://developer.android.com/privacy-and-security/keystore) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
 
-Both clients use dedicated OkHttp instances with cookies, authentication fallback, and redirects disabled. They use the platform's TLS validation and accept an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy. The inline action reads the connection and sends the request on a background thread. Repeated taps on the same post share a single in-flight save. NewX shows a saved confirmation after Prism confirms the operation. A retry starts a new operation and relies on Prism’s normalized-URL duplicate detection if the earlier save already reached the server.
+Both clients use dedicated OkHttp instances with cookies, authentication fallback, and redirects disabled. They use the platform's TLS validation and accept an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy.
+
+## Android background delivery
+
+The inline action writes pending saves to an app-private outbox outside Android backups. Each entry keeps the prepared request and its original IDs and is bound to the Prism instance origin and pairing ID. Credentials are read from the paired connection at delivery time. Repeated taps on the same post share one pending save, and disconnecting discards pending saves. The outbox holds up to 32 saves.
+
+Android JobScheduler runs delivery when a network is available and persists scheduled jobs across device reboots. Only an operation ID is passed in the scheduler extras. A transient network error, timeout, rate limit, or server failure retries with the original payload and operation ID, for up to five delivery attempts. The job requests exponential backoff starting at 15 seconds. Android controls actual delivery timing. An authentication, certificate, or protocol error ends delivery and shows feedback. If a job disappears from the scheduler, a later save tap reschedules pending entries for that connection. [Android JobScheduler](https://developer.android.com/reference/android/app/job/JobScheduler) · [Android job persistence](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean))
+
+NewX shows a saved confirmation only after Prism confirms the operation. Delivery and retries have no animation in the post action row.
 
 Run the mock tests with `./gradlew :extensions:extension:testDebugUnitTest`.

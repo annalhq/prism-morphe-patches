@@ -128,6 +128,7 @@ val inlineGrokPatch = patch(
         val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, grokId.toInt())
         val prismLabelId = reserveResourceId("string", PRISM_LABEL, grokLabelId.toInt())
         installPrismResources()
+        installPrismCaptureService()
         replaceInlineGrokAction(unit.fieldReference, prismLabelId, lookup.methodReference)
 
         val method = renderer.method
@@ -145,6 +146,20 @@ val inlineGrokPatch = patch(
 
     finalize {
         installPikoPrismSettings()
+    }
+}
+
+private fun installPrismCaptureService() = resourceXml("AndroidManifest.xml").use { manifest ->
+    val permissions = manifest.elements("uses-permission").mapNotNull { it.attribute("android:name") }.toSet()
+    if (!permissions.containsAll(listOf("android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.ACCESS_NETWORK_STATE"))) {
+        throw PatchException("NewX is missing permissions required for persistent, network-constrained Prism jobs")
+    }
+    val application = manifest.elements("application").singleOrNull()
+        ?: throw PatchException("Expected one NewX application in the manifest")
+    application.appendChild("service") {
+        setAttribute("android:name", "app.prism.integration.twitter.api.PrismCaptureJob")
+        setAttribute("android:permission", "android.permission.BIND_JOB_SERVICE")
+        setAttribute("android:exported", "true")
     }
 }
 

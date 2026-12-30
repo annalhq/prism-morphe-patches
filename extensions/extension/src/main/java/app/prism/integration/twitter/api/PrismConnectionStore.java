@@ -135,7 +135,7 @@ public final class PrismConnectionStore {
         });
     }
 
-    private static Path storageDirectory(Context context) throws IOException {
+    static Path storageDirectory(Context context) throws IOException {
         Context application = context.getApplicationContext();
         Context storageContext = application == null ? context : application;
         if (storageContext.isDeviceProtectedStorage()) {

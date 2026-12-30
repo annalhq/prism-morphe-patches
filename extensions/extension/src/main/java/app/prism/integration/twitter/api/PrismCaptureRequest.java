@@ -11,20 +11,38 @@ public final class PrismCaptureRequest {
     private static final Pattern PERMALINK = Pattern.compile(
             "https://x\\.com/(?:[A-Za-z0-9_]{1,15}|i/web)/status/[0-9]{1,25}");
 
-    private final UUID operationId = UUID.randomUUID();
-    private final UUID bookmarkId = UUID.randomUUID();
+    private final UUID operationId;
+    private final UUID bookmarkId;
     private final String title;
     private final String permalink;
+    private final String savedPayload;
 
     public PrismCaptureRequest(String title, String permalink) {
+        this(UUID.randomUUID(), UUID.randomUUID(), title, permalink, null);
+    }
+
+    private PrismCaptureRequest(UUID operationId, UUID bookmarkId, String title, String permalink, String savedPayload) {
         if (!validTitle(title)) {
             throw new IllegalArgumentException("Prism requires a nonempty title of at most 500 characters.");
         }
         if (permalink == null || !PERMALINK.matcher(permalink).matches()) {
             throw new IllegalArgumentException("Enter a canonical X post permalink.");
         }
+        this.operationId = operationId;
+        this.bookmarkId = bookmarkId;
         this.title = title;
         this.permalink = permalink;
+        this.savedPayload = savedPayload;
+    }
+
+    static PrismCaptureRequest restore(String payload) throws JSONException {
+        JSONObject envelope = new JSONObject(payload);
+        JSONObject command = envelope.getJSONObject("command");
+        if (envelope.getInt("protocolVersion") != 1 || !"extension.bookmark.create".equals(command.getString("type"))) {
+            throw new JSONException("Invalid queued Prism command.");
+        }
+        return new PrismCaptureRequest(UUID.fromString(envelope.getString("operationId")),
+                UUID.fromString(command.getString("id")), command.getString("title"), command.getString("url"), payload);
     }
 
     private static boolean validTitle(String title) {
@@ -55,6 +73,7 @@ public final class PrismCaptureRequest {
     }
 
     String json() throws JSONException {
+        if (savedPayload != null) return savedPayload;
         JSONObject command = new JSONObject()
                 .put("type", "extension.bookmark.create")
                 .put("id", bookmarkId.toString())
