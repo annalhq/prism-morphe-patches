@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="prism_save_to_prism">Save to Prism</string>
+    <string name="prism_capture_edit_action">Edit Prism title and tag</string>
+    <string name="prism_capture_invalid_title">Enter a title of up to 500 characters.</string>
+    <string name="prism_capture_already_pending">This post is already in the Prism queue.</string>
+    <string name="prism_capture_tag_connection_changed">The Prism connection changed. Reopen the editor to choose a tag.</string>
+    <string name="prism_editor_title">Title</string>
+    <string name="prism_editor_save">Save</string>
+    <string name="prism_editor_add_tag">Add tag</string>
+    <string name="prism_editor_loading_tags">Loading tags…</string>
+    <string name="prism_editor_select_tag">Select a tag</string>
+    <string name="prism_editor_selected_tag">Tag: %1$s</string>
+    <string name="prism_editor_no_tag">No tag</string>
+    <string name="prism_editor_no_tags">No tags on this Prism instance yet.</string>
+    <string name="prism_editor_tags_not_paired">Pair Prism to choose tags.</string>
+    <string name="prism_editor_tags_unavailable">Could not load Prism tags. Tap to retry or save without a tag.</string>
     <string name="prism_capture_saved">Saved to Prism.</string>
     <string name="prism_capture_already_saved">Already saved in Prism.</string>
     <string name="prism_capture_post_unavailable">Could not find this post’s link.</string>

@@ -25,6 +25,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import okhttp3.Call;
 
 /** Android owns delivery timing and retries. The outbox owns each Prism operation and its payload. */
@@ -42,8 +43,24 @@ public final class PrismCaptureJob extends JobService {
     private final Map<Integer, Delivery> running = new HashMap<>();
 
     public static void enqueue(Context context, String postId, String screenName, String displayName) {
+        submit(context, postId, () -> PrismPostCapture.prepare(postId, screenName, displayName,
+                PrismTitlePreferences.load(context)), false, null);
+    }
+
+    public static void enqueueEdited(Context context, String postId, String screenName, String title,
+            PrismConnectionClient.Tag tag) {
+        if (!PrismCaptureRequest.validTitle(title)) {
+            feedback(context, Outcome.INVALID_TITLE);
+            return;
+        }
+        submit(context, postId, () -> PrismPostCapture.prepareEdited(postId, screenName, title,
+                tag == null ? null : tag.id()), true, tag);
+    }
+
+    private static void submit(Context context, String postId, Supplier<PrismCaptureRequest> request, boolean edited,
+            PrismConnectionClient.Tag tag) {
         try {
-            ENQUEUE.execute(() -> persist(context, postId, screenName, displayName));
+            ENQUEUE.execute(() -> persist(context, postId, request.get(), edited, tag));
         } catch (RejectedExecutionException busy) {
             feedback(context, Outcome.BUSY);
         }
@@ -57,9 +74,8 @@ public final class PrismCaptureJob extends JobService {
         }
     }
 
-    private static void persist(Context context, String postId, String screenName, String displayName) {
-        String template = PrismTitlePreferences.load(context);
-        PrismCaptureRequest request = PrismPostCapture.prepare(postId, screenName, displayName, template);
+    private static void persist(Context context, String postId, PrismCaptureRequest request, boolean edited,
+            PrismConnectionClient.Tag tag) {
         if (request == null) {
             feedback(context, Outcome.POST_UNAVAILABLE);
             return;
@@ -76,11 +92,17 @@ public final class PrismCaptureJob extends JobService {
             feedback(context, Outcome.NOT_PAIRED);
             return;
         }
+        if (tag != null && !tag.belongsTo(connection)) {
+            feedback(context, Outcome.TAG_CONNECTION_CHANGED);
+            return;
+        }
 
         try {
-            if (outbox(context).enqueue(postId, connection, request, new AndroidJobs(context))
-                    == PrismCaptureOutbox.Queued.UNAVAILABLE) {
+            var queued = outbox(context).enqueue(postId, connection, request, new AndroidJobs(context));
+            if (queued == PrismCaptureOutbox.Queued.UNAVAILABLE) {
                 feedback(context, Outcome.BUSY);
+            } else if (edited && queued == PrismCaptureOutbox.Queued.ALREADY_PENDING) {
+                feedback(context, Outcome.ALREADY_PENDING);
             }
         } catch (IOException | IllegalStateException | IllegalArgumentException | SecurityException error) {
             feedback(context, Outcome.QUEUE_UNAVAILABLE);

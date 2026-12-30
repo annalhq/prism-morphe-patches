@@ -12,7 +12,7 @@ public final class PrismInlineAction implements Function0<Object> {
     private final Object unit;
 
     private PrismInlineAction(Context context, String postId, String screenName, String displayName, Object unit) {
-        this.context = context.getApplicationContext();
+        this.context = context;
         this.postId = postId;
         this.screenName = screenName;
         this.displayName = displayName;
@@ -26,7 +26,14 @@ public final class PrismInlineAction implements Function0<Object> {
 
     @Override
     public Object invoke() {
-        PrismCaptureJob.enqueue(context, postId, screenName, displayName);
+        PrismCaptureJob.enqueue(context.getApplicationContext(), postId, screenName, displayName);
         return unit;
+    }
+
+    public Function0<Object> longPress() {
+        return () -> {
+            PrismSaveEditor.open(context, postId, screenName, displayName);
+            return unit;
+        };
     }
 }

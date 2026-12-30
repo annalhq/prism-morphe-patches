@@ -35,7 +35,7 @@ private const val MENU = "Lkotlin/jvm/functions/Function1;"
 private const val COMPOSABLE = "Landroidx/compose/runtime/internal/"
 private const val PRISM_ACTION = "Lapp/prism/integration/twitter/PrismInlineAction;"
 
-internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringLookup: MethodReference) {
+internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, editLabelId: Int, stringLookup: MethodReference) {
     val inlineFlag = findInlinePlacementFlag()
     val postId = findPostField(inlineFlag.definingClass, "postId")
     val author = findPostField(inlineFlag.definingClass, "author")
@@ -126,7 +126,7 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
         ExternalLabel("stock_action", insertion),
     )
 
-    adaptSharedGrokButton(sharedCall.methodReference, stringLookup, labelId)
+    adaptSharedGrokButton(sharedCall.methodReference, stringLookup, labelId, editLabelId)
 }
 
 private fun findAuthorName(authorType: String): MethodReference {
@@ -252,7 +252,7 @@ private fun findInlinePlacementFlag(): FieldReference {
     return flag.fieldReference
 }
 
-private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodReference, labelId: Int) {
+private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodReference, labelId: Int, editLabelId: Int) {
     val nativeMenuLabel = resourceId(ResourceType.STRING, "ask_grok_menu_action")
     val renderer = Fingerprint(
         definingClass = button.definingClass,
@@ -271,6 +271,8 @@ private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodR
             opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
             literal(nativeMenuLabel, location = MatchAfterWithin(5)),
             methodCall(stringLookup, MatchAfterImmediately()),
+            // This default-argument mask retains Compose's long-click label and callback.
+            literal(0x18c, location = MatchAfterWithin(5)),
             methodCall(
                 definingClass = "Landroidx/compose/foundation/",
                 returnType = MODIFIER,
@@ -285,20 +287,33 @@ private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodR
     ).matchAllOrNull()?.singleOrNull()
         ?: throw PatchException("Expected one NewX Grok button with a native pointer handler and combined click action")
 
-    val (pointer, pointerResult, _, lookup, click) = renderer.instructionMatches
+    val (pointer, pointerResult, _, lookup, defaults) = renderer.instructionMatches
+    val click = renderer.instructionMatches.last()
     val modifier = pointer.getInstruction<FiveRegisterInstruction>().registerC
     val decorated = pointerResult.getInstruction<OneRegisterInstruction>().registerA
     val composer = lookup.getInstruction<FiveRegisterInstruction>().registerC
-    val clickLabel = click.getInstruction<RegisterRangeInstruction>().startRegister + 4
+    val clickStart = click.getInstruction<RegisterRangeInstruction>().startRegister
+    if (defaults.getInstruction<OneRegisterInstruction>().registerA != clickStart + 11) {
+        throw PatchException("NewX combined click does not use the expected long-click defaults")
+    }
+    val clickLabel = clickStart + 4
+    val longClickLabel = clickStart + 6
+    val longClickAction = clickStart + 7
     val method = renderer.method
     method.addInstructions(
         click.index,
         """
             move-object/from16 t0, p3
-            instance-of t0, t0, $PRISM_ACTION
-            if-eqz t0, :native_click
-            const v$clickLabel, $labelId
-            invoke-static {v$composer, v$clickLabel}, $stringLookup
+            instance-of t1, t0, $PRISM_ACTION
+            if-eqz t1, :native_click
+            check-cast t0, $PRISM_ACTION
+            invoke-virtual {t0}, $PRISM_ACTION->longPress()$TAP
+            move-result-object v$longClickAction
+            const t0, $editLabelId
+            invoke-static {v$composer, t0}, $stringLookup
+            move-result-object v$longClickLabel
+            const t0, $labelId
+            invoke-static {v$composer, t0}, $stringLookup
             move-result-object v$clickLabel
         """,
         ExternalLabel("native_click", click),

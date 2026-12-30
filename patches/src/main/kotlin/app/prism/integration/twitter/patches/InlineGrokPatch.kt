@@ -32,6 +32,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 internal const val PRISM_DRAWABLE = "prism_ic_save"
 private const val PRISM_LABEL = "prism_save_to_prism"
+private const val PRISM_EDIT_LABEL = "prism_capture_edit_action"
 internal const val OBJECT = "Ljava/lang/Object;"
 internal const val COMPOSER = "Landroidx/compose/runtime/Composer;"
 internal const val MODIFIER = "Landroidx/compose/ui/Modifier;"
@@ -127,9 +128,10 @@ val inlineGrokPatch = patch(
 
         val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, grokId.toInt())
         val prismLabelId = reserveResourceId("string", PRISM_LABEL, grokLabelId.toInt())
+        val prismEditLabelId = reserveResourceId("string", PRISM_EDIT_LABEL, grokLabelId.toInt())
         installPrismResources()
         installPrismCaptureService()
-        replaceInlineGrokAction(unit.fieldReference, prismLabelId, lookup.methodReference)
+        replaceInlineGrokAction(unit.fieldReference, prismLabelId, prismEditLabelId, lookup.methodReference)
 
         val method = renderer.method
         // Keep the existing renderer and let it apply the row's sizing and tint to the new icon.

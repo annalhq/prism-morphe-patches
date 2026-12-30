@@ -6,6 +6,7 @@ public final class PrismTitleTemplate {
     public static final String DEFAULT = "Post by {username} on X";
     private static final String USERNAME = "{username}";
     private static final String DISPLAY_NAME = "{display_name}";
+    private static final Pattern SCREEN_NAME = Pattern.compile("[A-Za-z0-9_]{1,15}");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*\\}|[{}]");
     private static final Pattern NON_PRINTING = Pattern.compile("[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]");
     private static final int MAX_CHARACTERS = 500;
@@ -22,7 +23,7 @@ public final class PrismTitleTemplate {
     }
 
     public static String render(String template, String screenName, String displayName) {
-        String username = screenName == null ? null : "@" + screenName;
+        String username = validScreenName(screenName) ? "@" + screenName : null;
         String fallback = username == null ? "Post on X" : "Post by " + username + " on X";
         if (!isValid(template)) return fallback;
 
@@ -40,6 +41,10 @@ public final class PrismTitleTemplate {
         }
         String result = limit(title.append(template, copied, template.length()).toString()).trim();
         return PrismCaptureRequest.validTitle(result) ? result : fallback;
+    }
+
+    static boolean validScreenName(String screenName) {
+        return screenName != null && SCREEN_NAME.matcher(screenName).matches();
     }
 
     private static String limit(String text) {

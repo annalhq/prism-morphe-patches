@@ -6,7 +6,10 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import okhttp3.HttpUrl;
@@ -14,6 +17,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -88,6 +92,34 @@ public final class PrismConnectionClient {
 
     /** Confirms that the paired connection can read its catalog. Call on a background thread. */
     public void testConnection(PrismConnection connection) throws IOException {
+        try {
+            JSONObject catalog = readCatalog(connection);
+            catalog.getJSONArray("tags");
+            catalog.getJSONArray("people");
+        } catch (JSONException error) {
+            throw new ProtocolException("Prism returned an invalid catalog response.");
+        }
+    }
+
+    /** Reads existing tags for the save editor. Call on a background thread. */
+    public List<Tag> listTags(PrismConnection connection) throws IOException {
+        try {
+            JSONArray rows = readCatalog(connection).getJSONArray("tags");
+            var tags = new ArrayList<Tag>(rows.length());
+            for (int index = 0; index < rows.length(); index++) {
+                JSONObject row = rows.getJSONObject(index);
+                String id = PrismHttp.requiredString(row, "id");
+                UUID uuid = UUID.fromString(id);
+                if (!uuid.toString().equals(id)) throw new JSONException("Invalid Prism tag ID.");
+                tags.add(new Tag(uuid, PrismHttp.requiredString(row, "name"), connection));
+            }
+            return tags;
+        } catch (JSONException | IllegalArgumentException error) {
+            throw new ProtocolException("Prism returned an invalid tag catalog.");
+        }
+    }
+
+    private JSONObject readCatalog(PrismConnection connection) throws IOException, JSONException {
         Request request = PrismHttp.authenticatedRequest(connection.origin(), CATALOG_PATH, connection.token())
                 .get()
                 .build();
@@ -95,13 +127,33 @@ public final class PrismConnectionClient {
             if (response.code() != 200) {
                 throw PrismHttp.httpError(response, connection.token());
             }
-            try {
-                JSONObject catalog = PrismHttp.readJson(response, CATALOG_RESPONSE_LIMIT);
-                catalog.getJSONArray("tags");
-                catalog.getJSONArray("people");
-            } catch (JSONException error) {
-                throw new ProtocolException("Prism returned an invalid catalog response.");
-            }
+            return PrismHttp.readJson(response, CATALOG_RESPONSE_LIMIT);
+        }
+    }
+
+    public static final class Tag {
+        private final UUID id;
+        private final String name;
+        private final URI origin;
+        private final UUID connectionId;
+
+        private Tag(UUID id, String name, PrismConnection connection) {
+            this.id = id;
+            this.name = name;
+            this.origin = connection.origin();
+            this.connectionId = connection.connectionId();
+        }
+
+        public String name() {
+            return name;
+        }
+
+        UUID id() {
+            return id;
+        }
+
+        boolean belongsTo(PrismConnection connection) {
+            return connectionId.equals(connection.connectionId()) && origin.equals(connection.origin());
         }
     }
 }

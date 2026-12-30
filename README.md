@@ -14,6 +14,8 @@ When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Setti
 
 Use **Piko Settings → Prism → Title template** to set the title for single-tap saves. For example, `twt by {username}` becomes `twt by @example`. Use `{display_name}` for the author’s profile name.
 
+Press and hold **Save to Prism** to edit the title for one save. **Add tag** opens the list of existing Prism tags when you need it.
+
 Prism uses the native inline Grok slot, so the button is available where NewX renders that slot. See the [Piko compatibility matrix](COMPATIBILITY.md) for tested patch combinations.
 
 ## Build locally

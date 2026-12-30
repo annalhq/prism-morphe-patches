@@ -16,12 +16,18 @@ public final class PrismCaptureRequest {
     private final String title;
     private final String permalink;
     private final String savedPayload;
+    private final UUID tagId;
 
     public PrismCaptureRequest(String title, String permalink) {
-        this(UUID.randomUUID(), UUID.randomUUID(), title, permalink, null);
+        this(title, permalink, null);
     }
 
-    private PrismCaptureRequest(UUID operationId, UUID bookmarkId, String title, String permalink, String savedPayload) {
+    PrismCaptureRequest(String title, String permalink, UUID tagId) {
+        this(UUID.randomUUID(), UUID.randomUUID(), title, permalink, tagId, null);
+    }
+
+    private PrismCaptureRequest(UUID operationId, UUID bookmarkId, String title, String permalink, UUID tagId,
+            String savedPayload) {
         if (!validTitle(title)) {
             throw new IllegalArgumentException("Prism requires a nonempty title of at most 500 characters.");
         }
@@ -32,6 +38,7 @@ public final class PrismCaptureRequest {
         this.bookmarkId = bookmarkId;
         this.title = title;
         this.permalink = permalink;
+        this.tagId = tagId;
         this.savedPayload = savedPayload;
     }
 
@@ -42,10 +49,10 @@ public final class PrismCaptureRequest {
             throw new JSONException("Invalid queued Prism command.");
         }
         return new PrismCaptureRequest(UUID.fromString(envelope.getString("operationId")),
-                UUID.fromString(command.getString("id")), command.getString("title"), command.getString("url"), payload);
+                UUID.fromString(command.getString("id")), command.getString("title"), command.getString("url"), null, payload);
     }
 
-    static boolean validTitle(String title) {
+    public static boolean validTitle(String title) {
         if (title == null) {
             return false;
         }
@@ -74,13 +81,15 @@ public final class PrismCaptureRequest {
 
     String json() throws JSONException {
         if (savedPayload != null) return savedPayload;
+        JSONArray tagIds = new JSONArray();
+        if (tagId != null) tagIds.put(tagId.toString());
         JSONObject command = new JSONObject()
                 .put("type", "extension.bookmark.create")
                 .put("id", bookmarkId.toString())
                 .put("kind", "social")
                 .put("title", title)
                 .put("url", permalink)
-                .put("tagIds", new JSONArray());
+                .put("tagIds", tagIds);
         return new JSONObject()
                 .put("protocolVersion", 1)
                 .put("operationId", operationId.toString())
