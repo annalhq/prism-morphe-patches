@@ -30,14 +30,15 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val PRISM_DRAWABLE = "prism_ic_save"
-private const val OBJECT = "Ljava/lang/Object;"
-private const val COMPOSER = "Landroidx/compose/runtime/Composer;"
-private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
+private const val PRISM_LABEL = "prism_save_to_prism"
+internal const val OBJECT = "Ljava/lang/Object;"
+internal const val COMPOSER = "Landroidx/compose/runtime/Composer;"
+internal const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 
 @Suppress("unused")
-val inlineGrokIconPatch = patch(
-    name = "Prism inline icon (prototype)",
-    description = "Replaces the inline Grok icon on NewX. Tapping it still opens Grok.",
+val inlineGrokPatch = patch(
+    name = "Prism inline action (prototype)",
+    description = "Replaces the inline Grok action with a Save to Prism button that shows a development toast.",
     default = false,
 ) {
     compatibleWith(
@@ -56,8 +57,11 @@ val inlineGrokIconPatch = patch(
         ),
     )
 
+    extendWith("extensions/prism-twitter.mpe")
+
     execute {
         val grokId = resourceId(ResourceType.DRAWABLE, "ic_vector_grok_icon")
+        val grokLabelId = resourceId(ResourceType.STRING, "post_option_ask_grok")
         val initializer = Fingerprint(
             definingClass = "Lcom/x/icons/",
             name = "<clinit>",
@@ -98,22 +102,33 @@ val inlineGrokIconPatch = patch(
             throw PatchException("NewX Grok drawable initializer does not construct the expected icon object")
         }
 
-        val renderer = findInlineGrokRenderer(iconField)
-        val transition = renderer.instructionMatches[3].fieldReference
+        val renderer = findInlineGrokRenderer(iconField, grokLabelId)
+        val matches = renderer.instructionMatches
+        val (unit, stockLabel, _, lookup) = matches
+        val transition = matches[5].fieldReference
         if (renderer.originalMethod.instructions.count {
                 it.opcode == Opcode.SGET_OBJECT && it.getReference<FieldReference>() == transition
             } != 1
         ) {
             throw PatchException("Multiple Grok shared-transition branches in the NewX icon renderer")
         }
-        val iconRead = renderer.instructionMatches[5]
-        val renderCall = renderer.instructionMatches[6]
+        val iconRead = matches[7]
+        val renderCall = matches[8]
         val iconRegister = iconRead.getInstruction<OneRegisterInstruction>().registerA
         if (renderCall.getInstruction<RegisterRangeInstruction>().startRegister != iconRegister) {
             throw PatchException("NewX inline Grok icon register does not reach the Compose renderer")
         }
 
-        val prismId = installPrismDrawable(grokId.toInt())
+        val labelRegister = stockLabel.getInstruction<OneRegisterInstruction>().registerA
+        if (lookup.getInstruction<FiveRegisterInstruction>().registerD != labelRegister) {
+            throw PatchException("NewX inline Grok string ID does not reach the Compose string lookup")
+        }
+
+        val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, grokId.toInt())
+        val prismLabelId = reserveResourceId("string", PRISM_LABEL, grokLabelId.toInt())
+        installPrismResources()
+        replaceInlineGrokAction(unit.fieldReference, prismLabelId, lookup.methodReference)
+
         val method = renderer.method
         // Keep the existing renderer and let it apply the row's sizing and tint to the new icon.
         method.addInstructions(
@@ -124,18 +139,25 @@ val inlineGrokIconPatch = patch(
             """,
         )
         method.replaceInstruction(iconRead.index, "new-instance v$iconRegister, ${iconField.type}")
+        method.addInstructions(lookup.index, "const v$labelRegister, $prismLabelId")
     }
 }
 
-private fun findInlineGrokRenderer(iconField: FieldReference) = Fingerprint(
+private fun findInlineGrokRenderer(iconField: FieldReference, labelId: Long) = Fingerprint(
     definingClass = "Lcom/x/urt/items/notification/",
     name = "invoke",
     isStatic = false,
     parameters = listOf(OBJECT, OBJECT, OBJECT),
     returnType = OBJECT,
     filters = listOf(
-        literal(resourceId(ResourceType.STRING, "post_option_ask_grok")),
+        fieldAccess(definingClass = "Lkotlin/Unit;", type = "Lkotlin/Unit;", opcode = Opcode.SGET_OBJECT),
+        literal(labelId),
         opcode(Opcode.PACKED_SWITCH),
+        methodCall(
+            parameters = listOf(COMPOSER, "I"),
+            returnType = "Ljava/lang/String;",
+            opcode = Opcode.INVOKE_STATIC,
+        ),
         fieldAccess(definingClass = "Lcom/x/compose/theme/", type = "J", opcode = Opcode.IGET_WIDE),
         fieldAccess(
             definingClass = "Lcom/x/sharedtransitions/",
@@ -160,37 +182,43 @@ private fun findInlineGrokRenderer(iconField: FieldReference) = Fingerprint(
 ).matchAllOrNull()?.singleOrNull()
     ?: throw PatchException("Expected one NewX inline Grok icon renderer with the Grok shared transition")
 
-private fun installPrismDrawable(stockIconId: Int): Int {
+private fun installPrismResources() {
     val resourcePath = "drawable/$PRISM_DRAWABLE.xml"
     val drawable = object {}.javaClass.getResourceAsStream("/prism/newx/$resourcePath")
         ?: throw PatchException("The Prism bundle is missing $resourcePath")
 
-    return drawable.use { source ->
-        // The bytecode needs the new ID before Morphe encodes the resources. Declare it in
-        // the current public table so the resource encoder keeps the same ID.
-        val id = resourceXml("res/values/public.xml").use { publicXml ->
-            val drawables = publicXml.elements("public").filter { it.attribute("type") == "drawable" }
-            if (drawables.any { it.attribute("name") == PRISM_DRAWABLE }) {
-                throw PatchException("NewX already defines drawable/$PRISM_DRAWABLE")
-            }
-            val lastId = drawables.maxOfOrNull {
-                it.attribute("id")?.removePrefix("0x")?.toIntOrNull(16)
-                    ?: throw PatchException("Could not read a NewX drawable ID from public.xml")
-            } ?: throw PatchException("NewX public.xml has no drawable IDs")
-            val nextId = lastId + 1
-            if (nextId ushr 16 != stockIconId ushr 16) {
-                throw PatchException("Could not allocate a Prism drawable ID in the NewX drawable type")
-            }
-            publicXml.root.appendChild("public") {
-                setAttribute("type", "drawable")
-                setAttribute("name", PRISM_DRAWABLE)
-                setAttribute("id", "0x${nextId.toString(16)}")
-            }
-            nextId
-        }
+    drawable.use { source ->
         val target = resourceFile("res/$resourcePath", copy = false)
         target.parentFile?.mkdirs()
         target.outputStream().use { source.copyTo(it) }
-        id
+    }
+    resourceXml("res/values/strings.xml").use { strings ->
+        strings.root.appendChild("string") {
+            setAttribute("name", PRISM_LABEL)
+            text = "Save to Prism"
+        }
     }
 }
+
+private fun reserveResourceId(type: String, name: String, stockId: Int): Int =
+    resourceXml("res/values/public.xml").use { publicXml ->
+        // Declare the ID before Morphe encodes resources so the bytecode can use it.
+        val entries = publicXml.elements("public").filter { it.attribute("type") == type }
+        if (entries.any { it.attribute("name") == name }) {
+            throw PatchException("NewX already defines $type/$name")
+        }
+        val lastId = entries.maxOfOrNull {
+            it.attribute("id")?.removePrefix("0x")?.toIntOrNull(16)
+                ?: throw PatchException("Could not read a NewX $type ID from public.xml")
+        } ?: throw PatchException("NewX public.xml has no $type IDs")
+        val nextId = lastId + 1
+        if (nextId ushr 16 != stockId ushr 16) {
+            throw PatchException("Could not allocate $type/$name in the NewX resource table")
+        }
+        publicXml.root.appendChild("public") {
+            setAttribute("type", type)
+            setAttribute("name", name)
+            setAttribute("id", "0x${nextId.toString(16)}")
+        }
+        nextId
+    }

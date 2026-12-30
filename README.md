@@ -6,7 +6,7 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 <!-- PATCHES_START -->
 
-**Prism inline icon (prototype)** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. It replaces the inline Grok icon with the Prism mark. Tapping the button still opens Grok.
+**Prism inline action (prototype)** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. On posts where NewX shows an inline Grok button, the patch replaces it with **Save to Prism**. The prototype shows a development toast when tapped. Saving posts is planned for a later milestone.
 
 <!-- PATCHES_END -->
 
