@@ -1,7 +1,7 @@
 {
-  "created_at": "",
-  "description": "",
-  "download_url": "",
+  "created_at": "2026-12-30T15:12:46",
+  "description": "## 1.0.0 (2026-12-30)\n\n### ✨ New Features\n\n* **resources:** add prism action icon ([3732cef](https://github.com/annalhq/prism-morphe-patches/commit/3732cefa05f736b2635463d0b41f68f33804f75f))",
+  "download_url": "https://github.com/annalhq/prism-morphe-patches/releases/download/v1.0.0/patches-1.0.0.mpp",
   "signature_download_url": "",
-  "version": ""
+  "version": "1.0.0"
 }
