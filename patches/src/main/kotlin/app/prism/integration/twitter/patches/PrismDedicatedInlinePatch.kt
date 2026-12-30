@@ -31,7 +31,7 @@ internal const val DEDICATED_ACTION = "Lapp/prism/integration/twitter/PrismDedic
 private const val BAR = "Lcom/x/inlineactionbar/"
 private const val POST = "Lcom/x/urt/items/post/"
 private const val WRAPPED_COMPOSABLE = "Landroidx/compose/runtime/internal/"
-private const val PADDING = "Landroidx/compose/foundation/layout/h3;"
+private const val FOUNDATION_LAYOUT = "Landroidx/compose/foundation/layout/"
 private const val STRING = "Ljava/lang/String;"
 private const val ARRAY_LIST = "Ljava/util/ArrayList;"
 private const val LIST = "Ljava/util/List;"
@@ -75,9 +75,8 @@ internal fun installDedicatedInlineAction(
     ) throw PatchException("NewX inline action bar fields no longer follow the state constructor")
 
     val useSite = Fingerprint(
-        definingClass = POST,
         isStatic = true,
-        parameters = listOf(postType, PADDING, POST, "Lkotlin/jvm/functions/Function0;", "Lcom/x/urt/scroll/",
+        parameters = listOf(postType, FOUNDATION_LAYOUT, POST, "Lkotlin/jvm/functions/Function0;", "Lcom/x/urt/scroll/",
             MODIFIER, COMPOSER, "I"),
         returnType = "V",
         filters = listOf(
@@ -85,25 +84,39 @@ internal fun installDedicatedInlineAction(
             methodCall(definingClass = BAR, returnType = "V", opcode = Opcode.INVOKE_STATIC_RANGE),
         ),
     ).matchAllOrNull()?.singleOrNull() ?: throw PatchException("Expected one main NewX post action row")
-    val (stateRead, rowCall) = useSite.instructionMatches
+    val (stateFieldRead, rowCall) = useSite.instructionMatches
     val row = rowCall.methodReference
     val rowParameters = row.parameterTypes.map(CharSequence::toString)
-    if (rowParameters.size != 22 || rowParameters.first() != barState.type ||
-        !rowParameters[1].startsWith(WRAPPED_COMPOSABLE) || rowParameters[18] != COMPOSER
+    if (rowParameters.firstOrNull() != barState.type ||
+        rowParameters.getOrNull(1)?.startsWith(WRAPPED_COMPOSABLE) != true ||
+        rowParameters.count { it == COMPOSER } != 1 || rowParameters.last() != "I"
     ) throw PatchException("NewX post action row arguments changed")
     val stateRegister = rowCall.getInstruction<RegisterRangeInstruction>().startRegister
     val leadingParameters = rowParameters.takeWhile { it != COMPOSER }
     val composerRegister = stateRegister + leadingParameters.size + leadingParameters.count { it == "J" || it == "D" }
-    val postRegister = stateRead.getInstruction<TwoRegisterInstruction>().registerB
-    val stateLoad = stateRead.getInstruction<TwoRegisterInstruction>().registerA
-    if (useSite.originalMethod.instructions.toList().subList(stateRead.index + 1, rowCall.index).none {
-            val move = it as? TwoRegisterInstruction
-            it.opcode == Opcode.MOVE_OBJECT_FROM16 && move?.registerA == stateRegister && move.registerB == stateLoad
+    val rowCode = useSite.originalMethod.instructions.take(rowCall.index)
+    val stateMove = rowCode.lastOrNull {
+        it.opcode.setsRegister() && (it as? OneRegisterInstruction)?.registerA == stateRegister
+    } as? TwoRegisterInstruction
+    if (stateMove?.opcode != Opcode.MOVE_OBJECT_FROM16) {
+        throw PatchException("NewX action bar call does not receive the matched post state")
+    }
+    val stateSourceIndex = rowCode.take(rowCode.indexOf(stateMove)).indexOfLast {
+        it.opcode.setsRegister() && (it as? OneRegisterInstruction)?.registerA == stateMove.registerB
+    }
+    val stateSource = rowCode.getOrNull(stateSourceIndex) as? TwoRegisterInstruction
+    if (stateSource?.opcode != Opcode.IGET_OBJECT ||
+        stateSource.getReference<FieldReference>() != stateFieldRead.fieldReference
+    ) throw PatchException("NewX action bar state does not come from the matched post")
+    val postRegister = stateSource.registerB
+    if (rowCode.drop(stateSourceIndex + 1).any {
+            it.opcode.setsRegister() && (it as? OneRegisterInstruction)?.let { write ->
+                write.registerA == postRegister || (it.opcode.setsWideRegister() && write.registerA + 1 == postRegister)
+            } == true
         }
-    ) throw PatchException("NewX action bar call does not receive the matched post state")
+    ) throw PatchException("NewX overwrites the post register before rendering the action row")
 
     val context = Fingerprint(
-        definingClass = POST,
         isStatic = true,
         parameters = listOf(postType, "${POST}grok/", MODIFIER, WRAPPED_COMPOSABLE, COMPOSER, "I", "I"),
         filters = listOf(
@@ -119,7 +132,9 @@ internal fun installDedicatedInlineAction(
     bindDedicatedState(stateConstructor, stateFields, postType, context[0].fieldReference,
         context[1].methodReference, unit)
     bindSnapshotState()
-    bindDedicatedDrawing(stockIcon, lookup, iconRender, iconConstructor, iconId, savedIconId, labelId, editLabelId)
+    bindDedicatedDrawing(
+        stockIcon, useSite.originalMethod, lookup, iconRender, iconConstructor, iconId, savedIconId, labelId, editLabelId,
+    )
     bindDedicatedLayout(row, stateFields.last())
 
     useSite.method.addInstructions(rowCall.index, """
@@ -192,10 +207,12 @@ private fun bindDedicatedLayout(row: MethodReference, actionSink: FieldReference
         ?: throw PatchException("NewX inline row owner was not found")
     val packed = rowOwner.methods.singleOrNull {
         it.parameterTypes.map(CharSequence::toString).let { types ->
-            types.size == 10 && types.take(6) == listOf(PADDING, "F", "F", "Z", "F", "F") &&
+            types.size == 10 && types.first().startsWith(FOUNDATION_LAYOUT) &&
+                types.subList(1, 6) == listOf("F", "F", "Z", "F", "F") &&
                 types[6] == MODIFIER && types[7].startsWith(WRAPPED_COMPOSABLE)
         }
     } ?: throw PatchException("Expected one NewX packed action row")
+    val padding = packed.parameterTypes.first().toString()
     val rowMethod = mutableClassDefBy(row.definingClass).methods.single { it == row }
     val rowCode = rowMethod.instructions
     val measureCall = rowCode.indexOfFirst { it.getReference<MethodReference>() == packed }
@@ -231,7 +248,7 @@ private fun bindDedicatedLayout(row: MethodReference, actionSink: FieldReference
     val supplementary = code.withIndex().filter { (_, instruction) ->
         val ref = instruction.getReference<MethodReference>()
         ref?.definingClass == row.definingClass && ref.parameterTypes.size == 5 &&
-            ref.parameterTypes[1].toString() == PADDING && ref.parameterTypes[2].toString() == "F" &&
+            ref.parameterTypes[1].toString() == padding && ref.parameterTypes[2].toString() == "F" &&
             ref.parameterTypes[3].toString() == COMPOSER
     }
     if (supplementary.size != 2) throw PatchException("Expected the two NewX supplementary action positions")
@@ -268,7 +285,7 @@ private fun bindDedicatedLayout(row: MethodReference, actionSink: FieldReference
     val policy = packed.instructions.mapNotNull { it.getReference<MethodReference>() }.distinct().singleOrNull {
         val types = it.parameterTypes.map(CharSequence::toString)
         it.name == "<init>" && it.definingClass.startsWith(BAR) && types.size == 9 &&
-            types.first() == PADDING && types[1].startsWith("Landroidx/compose/ui/unit/") &&
+            types.first() == padding && types[1].startsWith("Landroidx/compose/ui/unit/") &&
             types.drop(2) == List(6) { "F" } + "Z"
     } ?: throw PatchException("Expected the NewX packed action row measure policy")
     val measure = mutableClassDefBy(policy.definingClass).methods.singleOrNull {

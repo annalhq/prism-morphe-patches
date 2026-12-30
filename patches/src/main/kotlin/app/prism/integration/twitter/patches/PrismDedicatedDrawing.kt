@@ -18,6 +18,7 @@ private const val COMPOSABLE = "Landroidx/compose/runtime/internal/"
 
 internal fun bindDedicatedDrawing(
     stockIcon: Method,
+    postRow: Method,
     lookup: MethodReference,
     iconRender: MethodReference,
     iconConstructor: MethodReference,
@@ -27,16 +28,16 @@ internal fun bindDedicatedDrawing(
     editLabelId: Int,
 ) {
     val button = Fingerprint(
-        definingClass = GROK,
         isStatic = true,
         returnType = "V",
         parameters = listOf(GROK, "Ljava/util/List;", "Z", TAP, MENU, "Landroidx/compose/material3/",
             MODIFIER, COMPOSABLE, COMPOSER, "I", "I"),
     ).matchAllOrNull()?.singleOrNull()?.originalMethod
         ?: throw PatchException("Expected one NewX inline button renderer")
-    val buttonState = classDefByOrNull(button.definingClass)?.methods?.singleOrNull {
-        it.parameterTypes == listOf(COMPOSER) && it.returnType == button.parameterTypes[0].toString()
-    } ?: throw PatchException("Expected the NewX inline button's local UI state factory")
+    val buttonState = postRow.instructions.filter { it.opcode == Opcode.INVOKE_STATIC }
+        .mapNotNull { it.getReference<MethodReference>() }.distinct().singleOrNull {
+            it.parameterTypes == listOf(COMPOSER) && it.returnType == button.parameterTypes[0].toString()
+        } ?: throw PatchException("Expected the NewX inline button's local UI state factory")
     val colors = Fingerprint(
         definingClass = "Landroidx/compose/material3/",
         isStatic = true,
@@ -54,7 +55,7 @@ internal fun bindDedicatedDrawing(
     val size = calls.singleOrNull { it.parameterTypes == listOf(MODIFIER, "F") && it.returnType == MODIFIER }
         ?: throw PatchException("Expected the NewX inline icon size modifier")
     val tintFactory = calls.singleOrNull {
-        it.definingClass.startsWith("Lcom/x/compose/theme/") && it.parameterTypes == listOf(COMPOSER, "I")
+        it.definingClass.startsWith("Lcom/x/compose/theme/") && it.parameterTypes in listOf(listOf(COMPOSER, "I"), listOf(COMPOSER))
     } ?: throw PatchException("Expected the NewX inline icon theme accessor")
     val tint = iconInstructions.mapNotNull { it.getReference<FieldReference>() }.distinct().singleOrNull {
         it.definingClass == tintFactory.returnType && it.type == "J"
@@ -94,6 +95,7 @@ internal fun bindDedicatedDrawing(
         invoke-static/range {v0 .. v10}, $button
         return-void
     """)
+    val tintArgs = if (tintFactory.parameterTypes.size == 1) "p1" else "p1, v5"
     bindDedicatedBridge("drawIcon", listOf(OBJECT, OBJECT, "F"), 9, """
         check-cast p1, $COMPOSER
         invoke-static {p0}, $SAVED_POSTS->isSaved($OBJECT)Z
@@ -113,7 +115,7 @@ internal fun bindDedicatedDrawing(
         invoke-static {v2, p2}, $size
         move-result-object v2
         const/4 v5, 0x0
-        invoke-static {p1, v5}, $tintFactory
+        invoke-static {$tintArgs}, $tintFactory
         move-result-object v3
         iget-wide v3, v3, $tint
         move-object v6, p1

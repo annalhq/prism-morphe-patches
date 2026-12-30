@@ -15,7 +15,7 @@ Save posts from NewX on Android to your own Prism instance. Prism Patches is an 
 ## Install with Morphe Manager
 
 1. Add Piko and Prism as separate patch sources. Import a [locally built](#build-locally) Prism `.mpp` from **Patch sources** or use the Prism GitHub source once a release is available. [Add Piko](https://morphe.software/add-source?github=crimera/piko) · [Add Prism](https://morphe.software/add-source?github=annalhq/prism-morphe-patches)
-2. Turn on **Experimental app versions** for the Prism source. In Expert mode, select both sources for the stock NewX `12.53.0-prod.01` arm64 XAPK. Enable **Prism inline action** and Piko’s NewX settings, then patch and install. [Morphe patch source guide](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
+2. Turn on **Experimental app versions** for the Prism source. In Expert mode, select both sources for a supported stock NewX arm64 XAPK. Enable **Prism inline action** and Piko’s NewX settings, then patch and install. [Morphe patch source guide](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
 3. Generate a pairing code in **Account** on your Prism instance. In NewX, open **Piko Settings → Prism → Connection**, enter a device name, paste the code, and tap **Connect**.
 
 Use **Connection** to rename the device, test the connection, or disconnect. The settings screens require a compatible Piko settings host. [Compatibility and validation](COMPATIBILITY.md)

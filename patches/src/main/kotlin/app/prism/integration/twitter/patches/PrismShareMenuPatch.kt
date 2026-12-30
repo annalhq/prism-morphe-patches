@@ -89,10 +89,9 @@ internal fun installPrismShareMenu(iconId: Int, labelId: Int) {
 
 private fun bindShareSheetPost(sheet: MethodReference) {
     val relay = Fingerprint(
-        definingClass = SHARE,
         isStatic = true,
         returnType = "V",
-        filters = listOf(methodCall(sheet)),
+        filters = listOf(methodCall(sheet.toString(), opcode = Opcode.INVOKE_STATIC_RANGE)),
     ).matchAllOrNull()?.singleOrNull()
         ?: throw PatchException("Expected one NewX share sheet presenter call")
     val sheetCall = relay.instructionMatches.single()
@@ -131,7 +130,6 @@ private fun bindShareSheetPost(sheet: MethodReference) {
     ) throw PatchException("NewX share-sheet content no longer receives the matched dismiss callback")
 
     val presenter = Fingerprint(
-        definingClass = SHARE,
         isStatic = true,
         returnType = "V",
         filters = listOf(methodCall(constructor), string("shareSheetBottomBar", MatchAfterWithin(18))),

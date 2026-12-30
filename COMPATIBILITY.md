@@ -1,5 +1,13 @@
 # NewX and Piko compatibility
 
+## NewX 12.54.3-prod.01
+
+Prism targets the stock arm64 XAPK with version code `312543001` and minimum Android API 32. The base APK and splits passed signature verification against the signer of the earlier stock fixture.
+
+Morphe Patcher 2.9.2 applied the Grok replacement, dedicated inline action, and share-sheet action in memory with Piko’s `3.14.0-dev.1` bundle. These checks exercised the inline download and custom sharing-domain combinations and verified registration of the two inline settings. A rebuilt APK and on-device behavior remain unverified for this target. [Piko v3.14.0-dev.1](https://github.com/crimera/piko/releases/tag/v3.14.0-dev.1)
+
+## NewX 12.53.0-prod.01
+
 Validation used Morphe Desktop `2.9.0`, Piko `3.13.0`, and the stock arm64 NewX `12.53.0-prod.01` split archive with version code `312530001`. The archive requires Android API 32. Morphe reports a minimum SDK mismatch because upstream Piko declares API 29 for this target. [Piko v3.13.0](https://github.com/crimera/piko/releases/tag/v3.13.0)
 
 | Patch selection | APK rebuild |
@@ -11,7 +19,7 @@ Validation used Morphe Desktop `2.9.0`, Piko `3.13.0`, and the stock arm64 NewX 
 
 The default Piko selection includes Client-side bookmark folders, Customize inline actions, Inline download button, Customize post menu items, Customize media menu items, Custom sharing domain, Hide profile Grok button, Feature switch overrides, Theme, and Custom font. APK inspection checked the inline post callback, Prism resources, and a single **Prism → Connection** registration under Piko Settings. In the Clone build, the APK manifest and resource table both use `com.twitter.android.piko`. The signed combined build with Piko defaults passed Android SDK DEX and APK verification.
 
-## In-memory patch checks
+### In-memory patch checks
 
 | Prism configuration | Piko patch | Result |
 | --- | --- | --- |

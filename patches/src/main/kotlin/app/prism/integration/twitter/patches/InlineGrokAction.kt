@@ -48,7 +48,6 @@ internal fun replaceInlineGrokAction(
     val screenName = findPermalinkScreenName(postId.type, author.type)
     val displayName = findAuthorName(author.type)
     val wrapper = Fingerprint(
-        definingClass = POST,
         isStatic = true,
         returnType = "V",
         parameters = listOf(inlineFlag.definingClass, GROK, MODIFIER, COMPOSABLE, COMPOSER, "I", "I"),
@@ -73,7 +72,6 @@ internal fun replaceInlineGrokAction(
             ),
             checkCast(TAP, MatchAfterWithin(3)),
             methodCall(
-                definingClass = GROK,
                 returnType = "V",
                 parameters = listOf(
                     GROK, LIST, "Z", TAP, MENU, "Landroidx/compose/material3/", MODIFIER,
@@ -81,7 +79,7 @@ internal fun replaceInlineGrokAction(
                 ),
                 opcode = Opcode.INVOKE_STATIC_RANGE,
             ),
-            opcode(Opcode.MOVE_OBJECT, MatchBeforeWithin(2)),
+            opcode(Opcode.MOVE_OBJECT, MatchBeforeWithin(4)),
         ),
     ).matchAllOrNull()?.singleOrNull()
         ?: throw PatchException("Expected one NewX post renderer that binds the Grok action to its post")

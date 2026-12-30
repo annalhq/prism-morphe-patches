@@ -59,6 +59,12 @@ val inlineGrokPatch = patch(
             apkFileType = ApkFileType.XAPK,
             targets = listOf(
                 AppTarget(
+                    version = "12.54.3-prod.01",
+                    versionCodes = mapOf(SupportedAbi.ARM64_V8A to 312543001),
+                    isExperimental = true,
+                    minSdk = 32,
+                ),
+                AppTarget(
                     version = "12.53.0-prod.01",
                     versionCodes = mapOf(SupportedAbi.ARM64_V8A to 312530001),
                     isExperimental = true,
@@ -264,7 +270,6 @@ private fun findInlineGrokRenderer(iconField: FieldReference, labelId: Long) = F
         ),
         fieldAccess(iconField, Opcode.SGET_OBJECT, MatchAfterWithin(12)),
         methodCall(
-            definingClass = "Lcom/x/compose/core/",
             parameters = listOf(iconField.type, "Ljava/lang/String;", MODIFIER, "J", "Z", COMPOSER, "I", "I"),
             returnType = "V",
             opcodes = listOf(Opcode.INVOKE_STATIC_RANGE),
