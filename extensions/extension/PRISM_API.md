@@ -1,6 +1,6 @@
 # Prism capture API
 
-This contract was checked against Prism `main` at `505d8501c232f1c556cb21438247be58f74377be`. The Android client is standalone and takes a configured Prism origin, a paired extension token, and a capture request. The inline button currently shows the post permalink in a development toast. [Prism source](https://github.com/annalhq/prism/tree/505d8501c232f1c556cb21438247be58f74377be)
+This contract was checked against Prism `main` at `505d8501c232f1c556cb21438247be58f74377be`. The standalone clients support pairing, an authenticated connection check, and capture. The inline button currently shows the post permalink in a development toast. [Prism source](https://github.com/annalhq/prism/tree/505d8501c232f1c556cb21438247be58f74377be)
 
 ## From X to the library
 
@@ -42,6 +42,8 @@ The owner generates a one-time code in Account with a 5-, 15-, or 60-minute life
 
 Prism issues a token with catalog-read and bookmark-create scopes and no scheduled expiry. The owner can revoke the connection from Account, which invalidates the token on the server. An invalid, expired, or revoked token returns HTTP `401`. `GET /api/v1/extension/catalog` is an authenticated read for testing the connection. Browser disconnect removes its local credentials. [Account connections](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/account/extensions/%2Bserver.ts) · [Catalog route](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/extension/catalog/%2Bserver.ts)
 
-The standalone client uses a fresh OkHttp instance with cookies, authentication fallback, and redirects disabled. It uses the platform's TLS validation and accepts an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy. The token is supplied for each call. The client blocks while waiting for the result, so callers must run it on a background thread. Pairing, credential storage, and dispatch from the post action are later milestones.
+On Android, `PrismConnectionClient.pairingOrigin` previews the instance URL from a `prism1.<encoded origin>.<secret>` code without making a request. `pair` sends the code to that instance with the display name **Prism for NewX**. The returned connection holds the origin, connection ID, and token in memory. `testConnection` sends a bearer-authenticated `GET` to the same instance and validates the catalog response. The catalog data is discarded after the check. Secure persistence, local disconnect, and the settings screen are separate steps of Milestone 8.
+
+Both clients use dedicated OkHttp instances with cookies, authentication fallback, and redirects disabled. They use the platform's TLS validation and accept an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy. Capture takes a token per call. The network methods block while waiting for the result, so callers must run them on a background thread. Dispatch from the post action remains a later milestone.
 
 Run the mock tests with `./gradlew :extensions:extension:testDebugUnitTest`.
