@@ -29,7 +29,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
-private const val PRISM_DRAWABLE = "prism_ic_save"
+internal const val PRISM_DRAWABLE = "prism_ic_save"
 private const val PRISM_LABEL = "prism_save_to_prism"
 internal const val OBJECT = "Ljava/lang/Object;"
 internal const val COMPOSER = "Landroidx/compose/runtime/Composer;"
@@ -140,6 +140,10 @@ val inlineGrokPatch = patch(
         )
         method.replaceInstruction(iconRead.index, "new-instance v$iconRegister, ${iconField.type}")
         method.addInstructions(lookup.index, "const v$labelRegister, $prismLabelId")
+    }
+
+    finalize {
+        installPikoPrismSettings()
     }
 }
 
