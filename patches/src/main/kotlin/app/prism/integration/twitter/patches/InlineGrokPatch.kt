@@ -16,6 +16,7 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.SupportedAbi
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.resource.ResourceType
@@ -37,8 +38,8 @@ internal const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 
 @Suppress("unused")
 val inlineGrokPatch = patch(
-    name = "Prism inline action (prototype)",
-    description = "Replaces the inline Grok action with a Save to Prism button that shows a development toast.",
+    name = "Prism inline action",
+    description = "Replaces the inline Grok action with a Save to Prism button that saves posts to a paired Prism instance.",
     default = false,
 ) {
     compatibleWith(
@@ -196,10 +197,11 @@ private fun installPrismResources() {
         target.parentFile?.mkdirs()
         target.outputStream().use { source.copyTo(it) }
     }
-    resourceXml("res/values/strings.xml").use { strings ->
-        strings.root.appendChild("string") {
-            setAttribute("name", PRISM_LABEL)
-            text = "Save to Prism"
+    val labels = object {}.javaClass.getResourceAsStream("/prism/newx/values/prism_capture.xml")
+        ?: throw PatchException("The Prism bundle is missing its capture labels")
+    labels.use { readXml(it) }.use { source ->
+        resourceXml("res/values/strings.xml").use { strings ->
+            source.root.children.forEach { strings.root.appendCopy(it) }
         }
     }
 }

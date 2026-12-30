@@ -6,7 +6,7 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 <!-- PATCHES_START -->
 
-**Prism inline action (prototype)** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. On posts where NewX shows an inline Grok button, the patch replaces it with **Save to Prism**. Tapping the prototype displays the post permalink in a development toast. Saving posts is planned for a later milestone.
+**Prism inline action** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. On posts where NewX shows an inline Grok button, the patch replaces it with **Save to Prism**. Once paired, tap it to send the post to Prism and see the result in NewX.
 
 <!-- PATCHES_END -->
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_save_to_prism">Save to Prism</string>
+    <string name="prism_capture_saved">Saved to Prism.</string>
+    <string name="prism_capture_already_saved">Already saved in Prism.</string>
+    <string name="prism_capture_post_unavailable">Could not find this post’s link.</string>
+    <string name="prism_capture_not_paired">Prism is not paired on this device.</string>
+    <string name="prism_capture_pair_in_settings">Pair Prism in Piko Settings → Prism → Connection.</string>
+    <string name="prism_capture_connection_unreadable">Could not read the saved Prism connection. Reset it and pair again.</string>
+    <string name="prism_capture_auth_required">Prism rejected the connection. Disconnect and pair again.</string>
+    <string name="prism_capture_in_progress">Prism is already saving this post.</string>
+    <string name="prism_capture_busy">Prism is busy. Try again in a moment.</string>
+    <string name="prism_capture_timed_out">The Prism request timed out. Tap again to retry.</string>
+    <string name="prism_capture_network_error">Could not confirm the save. Check your connection and try again.</string>
+    <string name="prism_capture_server_error">Prism is unavailable. Try again later.</string>
+    <string name="prism_capture_unconfirmed">Prism returned an unexpected reply. Tap again to retry.</string>
+    <string name="prism_capture_rejected">Prism could not save this post.</string>
+</resources>

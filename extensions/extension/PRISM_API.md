@@ -1,6 +1,6 @@
 # Prism capture API
 
-This contract was checked against Prism `main` at `505d8501c232f1c556cb21438247be58f74377be`. The standalone clients support pairing, an authenticated connection check, and capture. The inline button currently shows the post permalink in a development toast. [Prism source](https://github.com/annalhq/prism/tree/505d8501c232f1c556cb21438247be58f74377be)
+This contract was checked against Prism `main` at `505d8501c232f1c556cb21438247be58f74377be`. The Android integration supports pairing, an authenticated connection check, and capture from the inline **Save to Prism** action. [Prism source](https://github.com/annalhq/prism/tree/505d8501c232f1c556cb21438247be58f74377be)
 
 ## From X to the library
 
@@ -23,7 +23,7 @@ Send `POST /api/v1/extension/bookmarks` with `Authorization: Bearer <extension t
 }
 ```
 
-`operationId` and `command.id` are distinct UUIDs. `title` is required and limited to 500 characters. `url` is a permalink. The Android request takes the title from its caller and uses an empty `tagIds` array for a basic save. It retains its IDs for the lifetime of the request so a caller can replay the same operation after a network failure. [Bookmark route](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/extension/bookmarks/%2Bserver.ts) · [Command validation](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/lib/domain/validation.ts)
+`operationId` and `command.id` are distinct UUIDs. `title` is required and limited to 500 characters. The inline action supplies `Post by @handle on X` and `https://x.com/{handle}/status/{id}` when the author handle is available. Its fallback is `Post on X` and `https://x.com/i/status/{id}`. It sends an empty `tagIds` array. [Bookmark route](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/extension/bookmarks/%2Bserver.ts) · [Command validation](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/lib/domain/validation.ts)
 
 | HTTP | Result | Body |
 | --- | --- | --- |
@@ -44,8 +44,8 @@ Prism issues a token with catalog-read and bookmark-create scopes and no schedul
 
 On Android, `PrismConnectionClient.pairingOrigin` previews the instance URL from a `prism1.<encoded origin>.<secret>` code without making a request. `pair` sends the code to that instance with the display name **Prism for NewX**. `testConnection` sends a bearer-authenticated `GET` to the same instance, validates the catalog response, and discards the catalog data.
 
-`PrismConnectionStore` saves the instance origin, connection ID, and token as one authenticated ciphertext using a dedicated Android Keystore AES-GCM key. It writes the encrypted record atomically in NewX's credential-protected no-backup directory. `load` returns the local pairing or `null` when none is saved. A missing key or damaged record fails the read. `clear` removes the local key and record. Account revocation in Prism invalidates the server token. The NewX settings screen is a separate step of Milestone 8. [Android Keystore](https://developer.android.com/privacy-and-security/keystore) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
+`PrismConnectionStore` saves the instance origin, connection ID, and token as one authenticated ciphertext using a dedicated Android Keystore AES-GCM key. It writes the encrypted record atomically in NewX's credential-protected no-backup directory. `load` returns the local pairing or `null` when none is saved. A missing key or damaged record fails the read. `clear` removes the local key and record. Account revocation in Prism invalidates the server token. Pairing and local reset are available under **Piko Settings → Prism → Connection**. [Android Keystore](https://developer.android.com/privacy-and-security/keystore) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
 
-Both clients use dedicated OkHttp instances with cookies, authentication fallback, and redirects disabled. They use the platform's TLS validation and accept an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy. Capture takes a token per call. Run the network and storage operations on a background thread. Dispatch from the post action remains a later milestone.
+Both clients use dedicated OkHttp instances with cookies, authentication fallback, and redirects disabled. They use the platform's TLS validation and accept an HTTPS origin or the loopback HTTP origin allowed by Prism pairing, subject to Android's cleartext policy. The inline action reads the connection and sends the request on a background thread. Repeated taps on the same post share a single in-flight save. NewX shows a saved confirmation after Prism confirms the operation. A retry starts a new operation and relies on Prism’s normalized-URL duplicate detection if the earlier save already reached the server.
 
 Run the mock tests with `./gradlew :extensions:extension:testDebugUnitTest`.

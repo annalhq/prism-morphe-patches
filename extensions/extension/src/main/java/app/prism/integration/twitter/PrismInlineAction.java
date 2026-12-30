@@ -1,13 +1,21 @@
 package app.prism.integration.twitter;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Toast;
-import java.util.regex.Pattern;
+import app.prism.integration.twitter.api.PrismConnectionStore;
+import app.prism.integration.twitter.api.PrismPostCapture;
+import java.util.Locale;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import kotlin.jvm.functions.Function0;
 
 public final class PrismInlineAction implements Function0<Object> {
-    private static final Pattern POST_ID = Pattern.compile("[1-9][0-9]{0,18}");
-    private static final Pattern SCREEN_NAME = Pattern.compile("[A-Za-z0-9_]{1,15}");
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final PrismPostCapture CAPTURE = new PrismPostCapture(
+            new ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS, new SynchronousQueue<>()));
 
     private final Context context;
     private final String postId;
@@ -27,12 +35,19 @@ public final class PrismInlineAction implements Function0<Object> {
 
     @Override
     public Object invoke() {
-        String message = "Prism prototype: post link unavailable";
-        if (postId != null && POST_ID.matcher(postId).matches()) {
-            String handle = screenName != null && SCREEN_NAME.matcher(screenName).matches() ? screenName : "i";
-            message = "https://x.com/" + handle + "/status/" + postId;
-        }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+        CAPTURE.submit(postId, screenName, () -> new PrismConnectionStore(context).load(), this::showFeedback);
         return unit;
+    }
+
+    private void showFeedback(PrismPostCapture.Outcome outcome) {
+        MAIN.post(() -> {
+            String name = "prism_capture_" + outcome.name().toLowerCase(Locale.ROOT);
+            if (outcome == PrismPostCapture.Outcome.NOT_PAIRED
+                    && context.getResources().getIdentifier("prism_settings_title", "string", context.getPackageName()) != 0) {
+                name = "prism_capture_pair_in_settings";
+            }
+            int message = context.getResources().getIdentifier(name, "string", context.getPackageName());
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
+        });
     }
 }
