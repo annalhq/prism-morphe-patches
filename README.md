@@ -6,9 +6,11 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 <!-- PATCHES_START -->
 
-**Prism inline action** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. On posts where NewX shows an inline Grok button, the patch replaces it with **Save to Prism**. Once paired, tap it and keep scrolling. Prism sends the save in the background and NewX shows a confirmation when Prism accepts it.
+**Prism inline action** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. Its default placement replaces the inline Grok button with **Save to Prism** wherever NewX shows that slot. Once paired, tap it and keep scrolling. Prism sends the save in the background and NewX shows a confirmation when Prism accepts it.
 
 <!-- PATCHES_END -->
+
+In Morphe Manager’s Expert mode, open the patch’s options and choose **Inline action placement → Replace Grok** or **Disabled**. Select **Disabled** to keep the inline Grok action as provided by your other selected patches. The choice takes effect when you patch NewX.
 
 When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Settings → Prism → Connection**. Generate a pairing code under **Account** in your Prism instance, then paste it into the connection screen. You can test or disconnect the saved connection from the same screen.
 

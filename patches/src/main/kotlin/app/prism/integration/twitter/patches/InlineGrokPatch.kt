@@ -19,6 +19,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.resourceId
 import app.morphe.patcher.util.getReference
@@ -29,7 +30,11 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+import java.util.function.Supplier
 
+private const val PRISM_EXTENSION = "extensions/prism-twitter.mpe"
+private const val REPLACE_GROK = "replace_grok"
+private const val INLINE_DISABLED = "disabled"
 internal const val PRISM_DRAWABLE = "prism_ic_save"
 private const val PRISM_SAVED_DRAWABLE = "prism_ic_saved"
 private const val PRISM_LABEL = "prism_save_to_prism"
@@ -60,9 +65,29 @@ val inlineGrokPatch = patch(
         ),
     )
 
-    extendWith("extensions/prism-twitter.mpe")
+    val inlinePlacement by stringOption(
+        key = "inlineActionPlacement",
+        default = REPLACE_GROK,
+        values = mapOf(
+            "Replace Grok" to REPLACE_GROK,
+            "Disabled" to INLINE_DISABLED,
+        ),
+        title = "Inline action placement",
+        description = "Choose where Save to Prism appears in the post action row.",
+        required = true,
+    ) { it == REPLACE_GROK || it == INLINE_DISABLED }
+
+    extendWithAll {
+        if (inlinePlacement == INLINE_DISABLED) return@extendWithAll emptyList()
+        listOf(Supplier {
+            object {}.javaClass.getResourceAsStream("/$PRISM_EXTENSION")
+                ?: throw PatchException("The Prism bundle is missing $PRISM_EXTENSION")
+        })
+    }
 
     execute {
+        if (inlinePlacement == INLINE_DISABLED) return@execute
+
         val grokId = resourceId(ResourceType.DRAWABLE, "ic_vector_grok_icon")
         val grokLabelId = resourceId(ResourceType.STRING, "post_option_ask_grok")
         val initializer = Fingerprint(
@@ -160,7 +185,7 @@ val inlineGrokPatch = patch(
     }
 
     finalize {
-        installPikoPrismSettings()
+        if (inlinePlacement != INLINE_DISABLED) installPikoPrismSettings()
     }
 }
 
