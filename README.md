@@ -5,9 +5,11 @@ Save posts from NewX on Android to your own Prism instance. Prism Patches is an 
 ## Current support
 
 <!-- PATCHES_START -->
+> **[v1.0.0](https://github.com/annalhq/prism-morphe-patches/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
-Experimental support for NewX `12.53.0-prod.01` on arm64 (Android 12L or later).
-
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**NewX**](PATCHES.md#newx-comtwitterandroid) | 1 | `experimental 12.53.0-prod.01` | [`com.twitter.android`](https://play.google.com/store/apps/details?id=com.twitter.android) |
 <!-- PATCHES_END -->
 
 ## Install with Morphe Manager
