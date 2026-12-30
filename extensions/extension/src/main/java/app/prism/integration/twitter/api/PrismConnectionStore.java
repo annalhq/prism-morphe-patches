@@ -78,7 +78,8 @@ public final class PrismConnectionStore {
                 plaintext = cipher.doFinal(encoded, HEADER_BYTES, encoded.length - HEADER_BYTES);
                 JSONObject stored = new JSONObject(new String(plaintext, StandardCharsets.UTF_8));
                 return PrismConnection.verified(PrismHttp.origin(PrismHttp.requiredString(stored, "origin")),
-                        PrismHttp.requiredString(stored, "connectionId"), PrismHttp.requiredString(stored, "token"));
+                        PrismHttp.requiredString(stored, "connectionId"), PrismHttp.requiredString(stored, "token"))
+                        .withName(stored.optString("name", PrismConnection.DEFAULT_NAME));
             } catch (GeneralSecurityException | JSONException | IllegalArgumentException error) {
                 throw new IOException(UNREADABLE_CONNECTION);
             } finally {
@@ -169,6 +170,7 @@ public final class PrismConnectionStore {
         try {
             return new JSONObject().put("origin", connection.origin().toString())
                     .put("connectionId", connection.connectionId().toString()).put("token", connection.token())
+                    .put("name", connection.name())
                     .toString().getBytes(StandardCharsets.UTF_8);
         } catch (JSONException error) {
             throw new IOException("The Prism connection could not be encoded.");

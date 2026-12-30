@@ -73,6 +73,25 @@ public class PrismConnectionClientTest {
     }
 
     @Test
+    public void renamesOnlyThePairedDevice() throws IOException {
+        PrismConnection connection = mock(200, PAIRED).pair(PAIRING_CODE, "My phone");
+        assertEquals("My phone", connection.name());
+        PrismConnectionClient client = mock(request -> {
+            assertEquals("PATCH", request.method());
+            assertEquals(ORIGIN + "/api/v1/extension/connection", request.url().toString());
+            assertEquals("Bearer " + TOKEN, request.header("Authorization"));
+            assertNull(request.header("Cookie"));
+            Buffer body = new Buffer();
+            request.body().writeTo(body);
+            assertEquals("Work phone", new JSONObject(body.readUtf8()).getString("name"));
+            return response(request, 200, "{\"name\":\"Work phone\"}");
+        });
+        assertEquals("Work phone", client.rename(connection, " Work   phone ").name());
+        assertThrows(IllegalArgumentException.class, () -> client.rename(connection, "x".repeat(61)));
+        assertThrows(ProtocolException.class, () -> mock(200, "{}").rename(connection, "Work phone"));
+    }
+
+    @Test
     public void refusesMalformedCodesAndUnsafeOrNoncanonicalOriginsBeforeSending() {
         PrismConnectionClient client = mock(request -> {
             throw new AssertionError("Pairing request should have been rejected locally");

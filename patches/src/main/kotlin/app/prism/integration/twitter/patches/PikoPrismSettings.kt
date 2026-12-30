@@ -33,6 +33,10 @@ private const val REGISTER_CATEGORY = "registerCategory($STRING$STRING$STRING${S
 private const val REGISTER_SCREEN = "registerCustomScreen($STRING$STRING$STRING${STRING}I)V"
 private const val CONFIGURE_SCREEN = "configureCustomScreen($STRING$STRING)V"
 
+private const val REGISTER_TOGGLE = "registerToggle($STRING$STRING$STRING${STRING}I)V"
+private const val CONFIGURE_TOGGLE = "configureToggle(${STRING}ZZ)V"
+private const val READ_TOGGLE = "getBooleanOrDefault(${STRING}Z)Z"
+
 private val logger = Logger.getLogger("PrismSettings")
 
 private data class Widget(
@@ -53,7 +57,7 @@ private val widgets = listOf(
     Widget("dialogButton", listOf(CONTEXT, CHAR_SEQUENCE), TEXT_VIEW, PIKO_BUTTON),
 )
 
-internal fun installPikoPrismSettings() {
+internal fun installPikoPrismSettings(inlineMode: String?) {
     // Finalization sees the extensions and manifest entries installed by the selected patches.
     val registry = classDefByOrNull(REGISTRY) ?: return
     val pikoSettingsEnabled = resourceXml("AndroidManifest.xml").use { manifest ->
@@ -80,11 +84,11 @@ internal fun installPikoPrismSettings() {
             instruction.getReference<MethodReference>().toString() == "$HOST->require()$HOST" &&
             instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT
     }
-    if (hostCall == null || instructions.drop(hostCall + 2).none {
-            it.opcode == Opcode.INVOKE_STATIC &&
-                it.getReference<MethodReference>().toString() == "$REGISTRY->freeze($HOST)V"
-        }
-    ) {
+    val freeze = instructions.indices.singleOrNull { index ->
+        instructions[index].opcode == Opcode.INVOKE_STATIC &&
+            instructions[index].getReference<MethodReference>().toString() == "$REGISTRY->freeze($HOST)V"
+    }
+    if (hostCall == null || freeze == null || freeze < hostCall + 2) {
         logger.warning("Prism Connection was skipped because the Piko Settings load hook could not be verified.")
         return
     }
@@ -116,6 +120,33 @@ internal fun installPikoPrismSettings() {
         method.removeInstructions(method.instructions.size - oldSize, oldSize)
     }
 
+    // Snapshot the registered value at startup so Compose never mixes old actions with new icons.
+    val toggle = if (inlineMode == null) {
+        ""
+    } else if (!registryMethods.containsAll(listOf(REGISTER_TOGGLE, CONFIGURE_TOGGLE, READ_TOGGLE))) {
+        logger.warning("The installed Piko Settings API does not support the Prism inline toggle.")
+        ""
+    } else {
+        val key = "prism.settings.$inlineMode"
+        load.addInstructions(freeze + 1, """
+            const-string t0, "$key"
+            const/16 t1, 0x1
+            invoke-static/range {t0 .. t1}, $REGISTRY->$READ_TOGGLE
+            move-result t0
+            sput-boolean t0, $PRISM_ACTION->enabled:Z
+        """)
+        """
+            const-string t1, "$key"
+            const-string t2, "prism_settings_$inlineMode"
+            const-string t3, "prism_settings_${inlineMode}_summary"
+            const/16 t4, 0xc8
+            invoke-static/range {t0 .. t4}, $REGISTRY->$REGISTER_TOGGLE
+            const/16 t2, 0x1
+            const/16 t3, 0x1
+            invoke-static/range {t1 .. t3}, $REGISTRY->$CONFIGURE_TOGGLE
+        """
+    }
+
     // Register once, after the frozen check and before the registry is frozen.
     load.addInstructions(
         hostCall + 2,
@@ -144,6 +175,8 @@ internal fun installPikoPrismSettings() {
 
             const-string t2, "$TITLE_FRAGMENT"
             invoke-static/range {t1 .. t2}, $REGISTRY->$CONFIGURE_SCREEN
+
+            $toggle
         """,
     )
     logger.info("Added Prism Connection and Title template to Piko Settings.")

@@ -5,6 +5,9 @@ import app.prism.integration.twitter.api.PrismCaptureJob;
 import kotlin.jvm.functions.Function0;
 
 public final class PrismInlineAction implements Function0<Object> {
+    // Set once when the optional Piko registry loads, before NewX composes the timeline.
+    public static volatile boolean enabled = true;
+
     private final Context context;
     private final String postId;
     private final String screenName;

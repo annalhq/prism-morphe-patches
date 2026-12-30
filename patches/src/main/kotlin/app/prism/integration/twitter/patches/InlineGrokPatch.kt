@@ -5,7 +5,6 @@ import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
 import app.morphe.patcher.InstructionLocation.MatchAfterWithin
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
@@ -24,6 +23,7 @@ import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.resourceId
 import app.morphe.patcher.util.getReference
+import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
@@ -149,6 +149,8 @@ val inlineGrokPatch = patch(
         method.addInstructions(
             iconRead.index + 1,
             """
+                sget-boolean t0, $PRISM_ACTION->enabled:Z
+                if-eqz t0, :stock_icon
                 move-object/from16 t0, p0
                 iget-object t0, t0, $savedState
                 invoke-static {t0}, $SAVED_POSTS->isSaved($OBJECT)Z
@@ -162,13 +164,23 @@ val inlineGrokPatch = patch(
                 new-instance v$iconRegister, ${iconField.type}
                 invoke-direct {v$iconRegister, t0}, $constructor
             """,
+            ExternalLabel("stock_icon", iconRead.index + 1),
         )
-        method.replaceInstruction(iconRead.index, "nop")
-        method.addInstructions(lookup.index, "const v$labelRegister, $prismLabelId")
+        method.addInstructions(
+            lookup.index,
+            """
+                sget-boolean t0, $PRISM_ACTION->enabled:Z
+                if-eqz t0, :stock_label
+                const v$labelRegister, $prismLabelId
+            """,
+            ExternalLabel("stock_label", lookup),
+        )
     }
 
     finalize {
-        if (inlinePlacement != INLINE_DISABLED || showInShareMenu == true) installPikoPrismSettings()
+        if (inlinePlacement != INLINE_DISABLED || showInShareMenu == true) {
+            installPikoPrismSettings(inlinePlacement?.takeUnless { it == INLINE_DISABLED })
+        }
     }
 }
 

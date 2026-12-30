@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -51,6 +52,7 @@ public final class PrismTitleTemplateFragment extends Fragment {
                 if (editor != current) return;
                 current.saved = saved;
                 current.input.setText(draft == null ? saved : draft);
+                current.input.setSelection(current.input.length());
                 current.refresh();
             });
         });
@@ -90,6 +92,7 @@ public final class PrismTitleTemplateFragment extends Fragment {
         final Context appContext;
         final ScrollView root;
         final EditText input;
+        final LinearLayout tokens;
         final TextView preview;
         final TextView save;
         final TextView feedback;
@@ -116,7 +119,12 @@ public final class PrismTitleTemplateFragment extends Fragment {
             help.setText(text(context, "template_help"));
             input = PrismSettingsWidgets.textInput(context, PrismTitleTemplate.DEFAULT, InputType.TYPE_CLASS_TEXT);
             input.setSingleLine(true);
-            input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            input.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            var placeholders = new HorizontalScrollView(context);
+            tokens = new LinearLayout(context);
+            tokens.addView(placeholder(context, "{username}"));
+            tokens.addView(placeholder(context, "{display_name}"));
+            placeholders.addView(tokens);
             preview = PrismSettingsWidgets.summaryText(context);
             save = PrismSettingsWidgets.sheetButton(context, text(context, "template_save"));
             save.setMinHeight(dp(context, 48));
@@ -126,6 +134,7 @@ public final class PrismTitleTemplateFragment extends Fragment {
             add(body, heading, 0);
             add(body, help, 6);
             add(body, input, 16);
+            add(body, placeholders, 0);
             add(body, preview, 8);
             add(body, save, 12);
             add(body, feedback, 12);
@@ -141,6 +150,19 @@ public final class PrismTitleTemplateFragment extends Fragment {
             refresh();
         }
 
+        private TextView placeholder(Context context, String token) {
+            var button = PrismSettingsWidgets.dialogButton(context, token);
+            button.setAllCaps(false);
+            button.setMinHeight(dp(context, 48));
+            button.setOnClickListener(view -> {
+                input.requestFocus();
+                int start = input.getSelectionStart();
+                int end = input.getSelectionEnd();
+                input.getText().replace(Math.min(start, end), Math.max(start, end), token);
+            });
+            return button;
+        }
+
         String template() {
             String value = input.getText().toString().trim();
             return value.isEmpty() ? PrismTitleTemplate.DEFAULT : value;
@@ -151,6 +173,9 @@ public final class PrismTitleTemplateFragment extends Fragment {
             String template = template();
             boolean valid = PrismTitleTemplate.isValid(template);
             input.setEnabled(saved != null && !saving);
+            for (int i = 0; i < tokens.getChildCount(); i++) {
+                tokens.getChildAt(i).setEnabled(input.isEnabled());
+            }
             save.setEnabled(saved != null && !saving && valid && !template.equals(saved));
             preview.setText(valid
                     ? text(context, "template_preview", PrismTitleTemplate.render(template, "example", "Example Name"))

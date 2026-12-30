@@ -151,6 +151,8 @@ private fun bindDedicatedState(
     }.joinToString("\n")
 
     bindDedicatedBridge("bindState", listOf(OBJECT, OBJECT, OBJECT), 13, """
+        sget-boolean v0, $PRISM_ACTION->enabled:Z
+        if-eqz v0, :stock
         check-cast p0, $stateType
         check-cast p1, $postType
         check-cast p2, ${consume.definingClass}

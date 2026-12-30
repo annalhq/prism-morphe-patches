@@ -6,23 +6,37 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 <!-- PATCHES_START -->
 
-**Prism inline action** is an opt-in patch for NewX `12.53.0-prod.01` on arm64. Its default placement replaces the inline Grok button with **Save to Prism** wherever NewX shows that slot. Once paired, tap it and keep scrolling. Prism sends the save in the background and NewX shows a confirmation when Prism accepts it.
+Experimental support for NewX `12.53.0-prod.01` on arm64 (Android 12L or later).
 
 <!-- PATCHES_END -->
 
-In Morphe Manager’s Expert mode, open **Inline action placement**. **Replace Grok** is the default. **Add dedicated Prism action (experimental)** keeps Grok and adds Prism on main post rows that use NewX’s packed layout and have room for the button. **Disabled** hides the inline Prism action. The choice takes effect when you patch NewX.
+## Install with Morphe Manager
 
-Enable **Show in share menu** to add **Save to Prism** to the post’s share sheet. It is off by default and can be used with any inline placement, including **Disabled**.
+1. Add [Piko](https://morphe.software/add-source?github=crimera/piko) and import the locally built Prism `.mpp` as a separate patch source. After the first release, you can [add Prism from GitHub](https://morphe.software/add-source?github=annalhq/prism-morphe-patches) instead.
+2. Select the original NewX `12.53.0-prod.01` arm64 XAPK. In Expert mode, enable **Prism inline action** alongside Piko’s NewX settings. Apply both sources in one pass.
+3. Install the patched app. Open **Piko Settings → Prism → Connection**, choose a device name and paste a pairing code from **Account** in Prism. Tap **Connect**.
 
-When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Settings → Prism → Connection**. Generate a pairing code under **Account** in your Prism instance, then paste it into the connection screen. You can test or disconnect the saved connection from the same screen.
+The connection screen also lets you rename the device, test the connection or disconnect. The settings screens require a compatible Piko settings host. See [compatibility](COMPATIBILITY.md) for the combinations checked with Piko 3.13.0.
 
-Use **Piko Settings → Prism → Title template** to set the title for single-tap saves. For example, `twt by {username}` becomes `twt by @example`. Use `{display_name}` for the author’s profile name.
+## Save a post
 
-Press and hold **Save to Prism** to edit the title for one save. **Add tag** opens the list of existing Prism tags when you need it.
+Tap **Save to Prism** to save in the background. Press and hold to replace the suggested title, optionally **Add tag**, then tap **Save** or use the keyboard’s **Done** action. A filled icon marks posts confirmed by Prism during this session.
 
-After Prism confirms a save, the icon fills for that post in the current app session and uses NewX’s active tint. A small Prism pill appears while NewX is in the foreground.
+Set **Piko Settings → Prism → Title template** to customize quick saves. Tap `{username}` or `{display_name}` to insert a field. For example, `twt by {username}` becomes `twt by @example`.
 
-Prism uses the native inline Grok slot, so the button is available where NewX renders that slot. See the [Piko compatibility matrix](COMPATIBILITY.md) for tested patch combinations.
+## Placement
+
+Choose **Inline action placement** in Morphe Manager when patching.
+
+| Mode | Behavior |
+| --- | --- |
+| Replace Grok (default) | Uses the inline Grok slot where available. |
+| Add dedicated Prism action (experimental) | Keeps Grok and adds Prism on supported main post rows with room for a 48 dp target. |
+| Disabled | Leaves the post row unchanged. |
+
+Under **Piko Settings → Prism**, toggle **Replace Grok** or **Show Prism button** and restart NewX to turn the installed mode off or on. Changing modes requires repatching.
+
+**Show in share menu** is a separate Morphe option, off by default. It works with any inline mode. Leave at least one placement enabled to use Prism.
 
 ## Build locally
 

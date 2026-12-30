@@ -33,7 +33,7 @@ private const val STRING = "Ljava/lang/String;"
 private const val TAP = "Lkotlin/jvm/functions/Function0;"
 private const val MENU = "Lkotlin/jvm/functions/Function1;"
 private const val COMPOSABLE = "Landroidx/compose/runtime/internal/"
-private const val PRISM_ACTION = "Lapp/prism/integration/twitter/PrismInlineAction;"
+internal const val PRISM_ACTION = "Lapp/prism/integration/twitter/PrismInlineAction;"
 
 internal fun replaceInlineGrokAction(
     unit: FieldReference,
@@ -106,6 +106,8 @@ internal fun replaceInlineGrokAction(
     wrapper.method.addInstructions(
         insertion,
         """
+            sget-boolean t5, $PRISM_ACTION->enabled:Z
+            if-eqz t5, :stock_action
             iget-boolean t5, v$post, $inlineFlag
             if-eqz t5, :stock_action
             move-object/from16 t0, v$context
