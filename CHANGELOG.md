@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/annalhq/prism-morphe-patches/compare/v1.1.0...v1.1.1) (2026-12-30)
+
+### 🚀 Updated App Support
+
+* **newx:** support 12.54.3-prod.01 ([4ee13f7](https://github.com/annalhq/prism-morphe-patches/commit/4ee13f76911bb21015b50c3ccf2fd0c868823852))
+
 ## [1.1.0](https://github.com/annalhq/prism-morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-30)
 
 ### ✨ New Features

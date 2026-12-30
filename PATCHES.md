@@ -1,12 +1,12 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.1** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
 ## NewX (com.twitter.android)
 
-**Supported versions:** `experimental 12.53.0-prod.01`
+**Supported versions:** `experimental 12.54.3-prod.01` `experimental 12.53.0-prod.01`
 
 | Patch | Details |
 |---|---|
