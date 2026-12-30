@@ -67,6 +67,8 @@ public final class PrismCaptureJob extends JobService {
     }
 
     public static void clearPending(Context context) throws IOException {
+        PrismSavedPosts.clear();
+        MAIN.post(PrismSavedPosts::refreshStates);
         try {
             outbox(context).clear(new AndroidJobs(context));
         } catch (IllegalStateException | IllegalArgumentException | SecurityException error) {
@@ -137,10 +139,11 @@ public final class PrismCaptureJob extends JobService {
             PrismCaptureOutbox queue = outbox(this);
             PrismCaptureOutbox.Entry entry = queue.load(slot, delivery.operation);
             if (entry == null) {
-                finish(delivery, false, null);
+                finish(delivery, false, null, null);
                 return;
             }
 
+            long generation = PrismSavedPosts.generation();
             Outcome outcome;
             try {
                 PrismConnection connection = new PrismConnectionStore(this).load();
@@ -153,17 +156,20 @@ public final class PrismCaptureJob extends JobService {
             if (delivery.stopped) return;
 
             var completion = queue.complete(entry, outcome != null && outcome.canRetry());
-            finish(delivery, completion == PrismCaptureOutbox.Completion.RETRY,
-                    completion == PrismCaptureOutbox.Completion.FINISHED ? outcome : null);
+            Outcome terminal = completion == PrismCaptureOutbox.Completion.FINISHED ? outcome : null;
+            Runnable confirmation = terminal == Outcome.SAVED || terminal == Outcome.ALREADY_SAVED
+                    ? () -> PrismSavedPosts.confirm(entry.postId, generation) : null;
+            finish(delivery, completion == PrismCaptureOutbox.Completion.RETRY, terminal, confirmation);
         } catch (IOException error) {
-            finish(delivery, false, Outcome.QUEUE_UNAVAILABLE);
+            finish(delivery, false, Outcome.QUEUE_UNAVAILABLE, null);
         }
     }
 
-    private void finish(Delivery delivery, boolean retry, Outcome outcome) {
+    private void finish(Delivery delivery, boolean retry, Outcome outcome, Runnable confirmation) {
         MAIN.post(() -> {
             if (!running.remove(delivery.parameters.getJobId(), delivery)) return;
             jobFinished(delivery.parameters, retry);
+            if (confirmation != null) confirmation.run();
             if (outcome != null) feedback(this, outcome);
         });
     }

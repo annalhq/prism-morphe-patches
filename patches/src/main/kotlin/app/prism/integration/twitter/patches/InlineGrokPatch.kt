@@ -31,6 +31,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 internal const val PRISM_DRAWABLE = "prism_ic_save"
+private const val PRISM_SAVED_DRAWABLE = "prism_ic_saved"
 private const val PRISM_LABEL = "prism_save_to_prism"
 private const val PRISM_EDIT_LABEL = "prism_capture_edit_action"
 internal const val OBJECT = "Ljava/lang/Object;"
@@ -127,22 +128,34 @@ val inlineGrokPatch = patch(
         }
 
         val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, grokId.toInt())
+        val prismSavedId = reserveResourceId("drawable", PRISM_SAVED_DRAWABLE, grokId.toInt())
         val prismLabelId = reserveResourceId("string", PRISM_LABEL, grokLabelId.toInt())
         val prismEditLabelId = reserveResourceId("string", PRISM_EDIT_LABEL, grokLabelId.toInt())
         installPrismResources()
         installPrismCaptureService()
-        replaceInlineGrokAction(unit.fieldReference, prismLabelId, prismEditLabelId, lookup.methodReference)
+        val savedState = replaceInlineGrokAction(unit.fieldReference, prismLabelId, prismEditLabelId,
+            lookup.methodReference, renderer.originalMethod.definingClass)
 
         val method = renderer.method
-        // Keep the existing renderer and let it apply the row's sizing and tint to the new icon.
+        // Observe saved state inside the icon composition. NewX still applies sizing and tint.
         method.addInstructions(
             iconRead.index + 1,
             """
+                move-object/from16 t0, p0
+                iget-object t0, t0, $savedState
+                invoke-static {t0}, $SAVED_POSTS->isSaved($OBJECT)Z
+                move-result t0
+                if-eqz t0, :prism_unsaved
+                const t0, $prismSavedId
+                goto :prism_icon
+                :prism_unsaved
                 const t0, $prismId
+                :prism_icon
+                new-instance v$iconRegister, ${iconField.type}
                 invoke-direct {v$iconRegister, t0}, $constructor
             """,
         )
-        method.replaceInstruction(iconRead.index, "new-instance v$iconRegister, ${iconField.type}")
+        method.replaceInstruction(iconRead.index, "nop")
         method.addInstructions(lookup.index, "const v$labelRegister, $prismLabelId")
     }
 
@@ -205,14 +218,16 @@ private fun findInlineGrokRenderer(iconField: FieldReference, labelId: Long) = F
     ?: throw PatchException("Expected one NewX inline Grok icon renderer with the Grok shared transition")
 
 private fun installPrismResources() {
-    val resourcePath = "drawable/$PRISM_DRAWABLE.xml"
-    val drawable = object {}.javaClass.getResourceAsStream("/prism/newx/$resourcePath")
-        ?: throw PatchException("The Prism bundle is missing $resourcePath")
+    for (name in listOf(PRISM_DRAWABLE, PRISM_SAVED_DRAWABLE)) {
+        val resourcePath = "drawable/$name.xml"
+        val drawable = object {}.javaClass.getResourceAsStream("/prism/newx/$resourcePath")
+            ?: throw PatchException("The Prism bundle is missing $resourcePath")
 
-    drawable.use { source ->
-        val target = resourceFile("res/$resourcePath", copy = false)
-        target.parentFile?.mkdirs()
-        target.outputStream().use { source.copyTo(it) }
+        drawable.use { source ->
+            val target = resourceFile("res/$resourcePath", copy = false)
+            target.parentFile?.mkdirs()
+            target.outputStream().use { source.copyTo(it) }
+        }
     }
     val labels = object {}.javaClass.getResourceAsStream("/prism/newx/values/prism_capture.xml")
         ?: throw PatchException("The Prism bundle is missing its capture labels")

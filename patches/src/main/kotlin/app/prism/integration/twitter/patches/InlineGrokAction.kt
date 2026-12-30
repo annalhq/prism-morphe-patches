@@ -35,7 +35,13 @@ private const val MENU = "Lkotlin/jvm/functions/Function1;"
 private const val COMPOSABLE = "Landroidx/compose/runtime/internal/"
 private const val PRISM_ACTION = "Lapp/prism/integration/twitter/PrismInlineAction;"
 
-internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, editLabelId: Int, stringLookup: MethodReference) {
+internal fun replaceInlineGrokAction(
+    unit: FieldReference,
+    labelId: Int,
+    editLabelId: Int,
+    stringLookup: MethodReference,
+    iconClass: String,
+): FieldReference {
     val inlineFlag = findInlinePlacementFlag()
     val postId = findPostField(inlineFlag.definingClass, "postId")
     val author = findPostField(inlineFlag.definingClass, "author")
@@ -100,21 +106,21 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, editLab
     wrapper.method.addInstructions(
         insertion,
         """
-            iget-boolean t0, v$post, $inlineFlag
-            if-eqz t0, :stock_action
+            iget-boolean t5, v$post, $inlineFlag
+            if-eqz t5, :stock_action
             move-object/from16 t0, v$context
-            iget-object t1, v$post, $postId
-            invoke-static {t1}, Ljava/lang/String;->valueOf($OBJECT)$STRING
+            iget-object t5, v$post, $postId
+            invoke-static/range {t5 .. t5}, Ljava/lang/String;->valueOf($OBJECT)$STRING
             move-result-object t1
-            iget-object t4, v$post, $author
-            if-nez t4, :read_author
+            iget-object t5, v$post, $author
+            if-nez t5, :read_author
             const/16 t2, 0x0
             const/16 t3, 0x0
             goto :create_action
             :read_author
-            invoke-interface {t4}, $screenName
+            invoke-interface/range {t5 .. t5}, $screenName
             move-result-object t2
-            invoke-interface {t4}, $displayName
+            invoke-interface/range {t5 .. t5}, $displayName
             move-result-object t3
             :create_action
             sget-object t4, $unit
@@ -127,6 +133,7 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, editLab
     )
 
     adaptSharedGrokButton(sharedCall.methodReference, stringLookup, labelId, editLabelId)
+    return bindPrismSavedState(iconClass, postId, wrapper.originalMethod)
 }
 
 private fun findAuthorName(authorType: String): MethodReference {
@@ -304,8 +311,9 @@ private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodR
         click.index,
         """
             move-object/from16 t0, p3
-            instance-of t1, t0, $PRISM_ACTION
-            if-eqz t1, :native_click
+            instance-of t0, t0, $PRISM_ACTION
+            if-eqz t0, :native_click
+            move-object/from16 t0, p3
             check-cast t0, $PRISM_ACTION
             invoke-virtual {t0}, $PRISM_ACTION->longPress()$TAP
             move-result-object v$longClickAction

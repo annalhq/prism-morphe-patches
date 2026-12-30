@@ -56,6 +56,6 @@ The inline action writes pending saves to an app-private outbox outside Android 
 
 Android JobScheduler runs delivery when a network is available and persists scheduled jobs across device reboots. Only an operation ID is passed in the scheduler extras. A transient network error, timeout, rate limit, or server failure retries with the original payload and operation ID, for up to five delivery attempts. The job requests exponential backoff starting at 15 seconds. Android controls actual delivery timing. An authentication, certificate, or protocol error ends delivery and shows feedback. If a job disappears from the scheduler, a later save tap reschedules pending entries for that connection. [Android JobScheduler](https://developer.android.com/reference/android/app/job/JobScheduler) · [Android job persistence](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean))
 
-NewX shows a saved confirmation only after Prism confirms the operation. Delivery and retries have no animation in the post action row.
+NewX shows a saved confirmation only after Prism confirms the operation. An accepted save or duplicate response also fills the Prism icon for that post, using NewX’s active icon tint. The indicator tracks recent confirmations in the current app process and resets when the connection is cleared. Delivery and retries have no animation in the post action row.
 
 Run the mock tests with `./gradlew :extensions:extension:testDebugUnitTest`.

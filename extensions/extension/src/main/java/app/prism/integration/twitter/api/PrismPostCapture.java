@@ -34,10 +34,14 @@ final class PrismPostCapture {
     }
 
     static PrismCaptureRequest prepareEdited(String postId, String screenName, String title, UUID tagId) {
-        if (postId == null || !POST_ID.matcher(postId).matches()) return null;
+        if (!validPostId(postId)) return null;
         boolean hasAuthor = PrismTitleTemplate.validScreenName(screenName);
         String permalink = "https://x.com/" + (hasAuthor ? screenName : "i") + "/status/" + postId;
         return new PrismCaptureRequest(title, permalink, tagId);
+    }
+
+    static boolean validPostId(String postId) {
+        return postId != null && POST_ID.matcher(postId).matches();
     }
 
     static Outcome send(PrismConnection connection, PrismCaptureRequest request, Consumer<Call> onCall) {

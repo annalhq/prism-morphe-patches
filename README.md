@@ -16,6 +16,8 @@ Use **Piko Settings → Prism → Title template** to set the title for single-t
 
 Press and hold **Save to Prism** to edit the title for one save. **Add tag** opens the list of existing Prism tags when you need it.
 
+After Prism confirms a save, the icon fills for that post in the current app session and uses NewX’s active tint.
+
 Prism uses the native inline Grok slot, so the button is available where NewX renders that slot. See the [Piko compatibility matrix](COMPATIBILITY.md) for tested patch combinations.
 
 ## Build locally
