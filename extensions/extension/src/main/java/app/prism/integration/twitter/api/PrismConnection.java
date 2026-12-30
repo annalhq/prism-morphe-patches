@@ -9,10 +9,19 @@ public final class PrismConnection {
     private final UUID connectionId;
     private final String token;
 
-    PrismConnection(URI origin, UUID connectionId, String token) {
+    private PrismConnection(URI origin, UUID connectionId, String token) {
         this.origin = origin;
         this.connectionId = connectionId;
         this.token = token;
+    }
+
+    static PrismConnection verified(URI origin, String id, String token) {
+        UUID connectionId = UUID.fromString(id);
+        if (!connectionId.toString().equals(id) || !PrismHttp.validToken(token)
+                || !token.startsWith("prismext." + id + ".")) {
+            throw new IllegalArgumentException("The Prism token and connection ID do not match.");
+        }
+        return new PrismConnection(origin, connectionId, token);
     }
 
     public URI origin() {

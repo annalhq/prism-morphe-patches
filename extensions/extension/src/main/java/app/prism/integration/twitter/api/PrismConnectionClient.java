@@ -7,7 +7,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import okhttp3.HttpUrl;
@@ -79,14 +78,8 @@ public final class PrismConnectionClient {
             }
             try {
                 JSONObject result = PrismHttp.readJson(response, PAIR_RESPONSE_LIMIT);
-                String id = PrismHttp.requiredString(result, "connectionId");
-                UUID connectionId = UUID.fromString(id);
-                String token = PrismHttp.requiredString(result, "token");
-                if (!connectionId.toString().equals(id) || !PrismHttp.validToken(token)
-                        || !token.startsWith("prismext." + id + ".")) {
-                    throw new JSONException("The token and connection ID do not match.");
-                }
-                return new PrismConnection(origin, connectionId, token);
+                return PrismConnection.verified(origin, PrismHttp.requiredString(result, "connectionId"),
+                        PrismHttp.requiredString(result, "token"));
             } catch (JSONException | IllegalArgumentException error) {
                 throw new ProtocolException("Prism returned an invalid pairing response.");
             }
