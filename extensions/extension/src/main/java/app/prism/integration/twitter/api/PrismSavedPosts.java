@@ -37,8 +37,9 @@ public final class PrismSavedPosts {
         return generation;
     }
 
-    static synchronized void confirm(String postId, long submittedGeneration) {
-        if (generation != submittedGeneration || !confirmed.add(postId)) return;
+    static synchronized boolean confirm(String postId, long submittedGeneration) {
+        if (generation != submittedGeneration) return false;
+        if (!confirmed.add(postId)) return true;
         forgetReleasedStates();
         if (confirmed.size() > MAX_CONFIRMED) {
             var entries = confirmed.iterator();
@@ -47,6 +48,7 @@ public final class PrismSavedPosts {
             updateState(oldest, false);
         }
         updateState(postId, true);
+        return true;
     }
 
     static synchronized void clear() {

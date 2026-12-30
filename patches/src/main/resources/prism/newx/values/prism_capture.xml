@@ -15,8 +15,8 @@
     <string name="prism_editor_no_tags">No tags on this Prism instance yet.</string>
     <string name="prism_editor_tags_not_paired">Pair Prism to choose tags.</string>
     <string name="prism_editor_tags_unavailable">Could not load Prism tags. Tap to retry or save without a tag.</string>
-    <string name="prism_capture_saved">Saved to Prism.</string>
-    <string name="prism_capture_already_saved">Already saved in Prism.</string>
+    <string name="prism_capture_saved">Saved to Prism</string>
+    <string name="prism_capture_already_saved">Already saved in Prism</string>
     <string name="prism_capture_post_unavailable">Could not find this post’s link.</string>
     <string name="prism_capture_not_paired">Prism is not paired on this device.</string>
     <string name="prism_capture_pair_in_settings">Pair Prism in Piko Settings → Prism → Connection.</string>

@@ -3,7 +3,6 @@ package app.prism.integration.twitter;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.DialogInterface;
 import android.os.Handler;
 import android.os.Looper;
@@ -49,8 +48,8 @@ final class PrismSaveEditor {
     private Tag selectedTag;
 
     static void open(Context context, String postId, String screenName, String displayName) {
-        Activity activity = findActivity(context);
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Activity activity = PrismSaveConfirmation.track(context);
+        if (activity == null) return;
         new PrismSaveEditor(context, activity, postId, screenName, displayName).show();
     }
 
@@ -203,16 +202,6 @@ final class PrismSaveEditor {
 
     private boolean isOpen() {
         return dialog.isShowing() && !activity.isFinishing() && !activity.isDestroyed();
-    }
-
-    private static Activity findActivity(Context context) {
-        while (context instanceof ContextWrapper wrapper) {
-            if (context instanceof Activity activity) return activity;
-            Context base = wrapper.getBaseContext();
-            if (base == context) break;
-            context = base;
-        }
-        return null;
     }
 
     private static String text(Context context, String name, Object... values) {

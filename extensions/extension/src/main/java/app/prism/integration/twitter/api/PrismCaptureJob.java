@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
 import android.widget.Toast;
+import app.prism.integration.twitter.PrismSaveConfirmation;
 import app.prism.integration.twitter.api.PrismPostCapture.Outcome;
 import java.io.IOException;
 import java.util.HashMap;
@@ -68,7 +69,10 @@ public final class PrismCaptureJob extends JobService {
 
     public static void clearPending(Context context) throws IOException {
         PrismSavedPosts.clear();
-        MAIN.post(PrismSavedPosts::refreshStates);
+        MAIN.post(() -> {
+            PrismSavedPosts.refreshStates();
+            PrismSaveConfirmation.dismiss();
+        });
         try {
             outbox(context).clear(new AndroidJobs(context));
         } catch (IllegalStateException | IllegalArgumentException | SecurityException error) {
@@ -157,8 +161,11 @@ public final class PrismCaptureJob extends JobService {
 
             var completion = queue.complete(entry, outcome != null && outcome.canRetry());
             Outcome terminal = completion == PrismCaptureOutbox.Completion.FINISHED ? outcome : null;
-            Runnable confirmation = terminal == Outcome.SAVED || terminal == Outcome.ALREADY_SAVED
-                    ? () -> PrismSavedPosts.confirm(entry.postId, generation) : null;
+            Runnable confirmation = terminal == Outcome.SAVED || terminal == Outcome.ALREADY_SAVED ? () -> {
+                if (PrismSavedPosts.confirm(entry.postId, generation)) {
+                    PrismSaveConfirmation.show(terminal == Outcome.ALREADY_SAVED);
+                }
+            } : null;
             finish(delivery, completion == PrismCaptureOutbox.Completion.RETRY, terminal, confirmation);
         } catch (IOException error) {
             finish(delivery, false, Outcome.QUEUE_UNAVAILABLE, null);
@@ -170,7 +177,7 @@ public final class PrismCaptureJob extends JobService {
             if (!running.remove(delivery.parameters.getJobId(), delivery)) return;
             jobFinished(delivery.parameters, retry);
             if (confirmation != null) confirmation.run();
-            if (outcome != null) feedback(this, outcome);
+            else if (outcome != null) feedback(this, outcome);
         });
     }
 

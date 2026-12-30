@@ -26,6 +26,7 @@ public final class PrismInlineAction implements Function0<Object> {
 
     @Override
     public Object invoke() {
+        PrismSaveConfirmation.track(context);
         PrismCaptureJob.enqueue(context.getApplicationContext(), postId, screenName, displayName);
         return unit;
     }
