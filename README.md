@@ -1,20 +1,6 @@
-# 👋🧩 Morphe Patches template
+# Prism Patches
 
-Template repository for Morphe Patches.
-
-## ❓ About
-
-Patches for apps I like.
-
-<!-- TODO: Update this about section with a brief introduction/summary about this repo and what it offers. -->
-
-### How to use these patches
-
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/xyz-user/xyz-patches
-
-<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
-  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
-</a>
+An independent Morphe patch bundle in development for saving posts from NewX on Android to [Prism](https://github.com/annalhq/prism).
 
 ## 🩹 Patches list
 
@@ -28,27 +14,17 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
      If you wish to manually keep this list updated then remove the PATCHES_START and PATCHES_END 
      comment blocks entirely. -->
 
-#### A list of your patches will automatically be shown here after your first patches release is created.
+The bundle currently contains zero selectable patches. The release workflow will generate this list when patches are published.
 
 &nbsp;
 
-## 🚀 Getting development started
+## 🚀 Release setup
 
-To start using this template, follow these steps:
-
-1. [Setup](https://github.com/MorpheApp/morphe-documentation/blob/main/docs/morphe-development/README.md) your development environment.
-2. [Create a new repository using this template](https://github.com/new?template_name=morphe-patches-template&template_owner=MorpheApp). Select create a new repository, and **enable 'Include all branches'** 
-3. Enable "Allow GitHub Actions to create and approve pull requests" in your repo Settings > Actions > General > Workflow permissions
-4. Update the [build.gradle.kts](patches/build.gradle.kts) file (Specifically, the 
-   [group of the project](patches/build.gradle.kts#L1), and the [About](patches/build.gradle.kts#L6-L11))
-5. Update the [README.md](README.md) file to be specific of your repo, and update the links in the [issue templates](.github/ISSUE_TEMPLATE).
-6. Choose a name for your patches project. Keep in mind you must use a name that does not 
-   imply authorship by the Morphe open source project. If unsure, then simply name these
-   patches after yourself ("UserXYZ Morphe patches"). See the [NOTICE](NOTICE) for details. 
-7. (Optional): Add `patches-bundle.png` to the project if you want a custom icon to show in
+1. Enable "Allow GitHub Actions to create and approve pull requests" in your repo Settings > Actions > General > Workflow permissions.
+2. (Optional) Add `patches-bundle.png` to the project if you want a custom icon to show in
    Morphe Manager instead of your GitHub profile avatar.
-8. (Optional): Set `INCLUDE_APP_ICONS = True` in [generate_patches_readme.py](.github/scripts/generate_patches_readme.py) to show app icons in the generated patches list.
-9. (Optional): Sign your releases, so Morphe Manager refuses a release that was changed or swapped after you published it:
+3. (Optional) Set `INCLUDE_APP_ICONS = True` in [generate_patches_readme.py](.github/scripts/generate_patches_readme.py) to show app icons in the generated patches list.
+4. (Optional) Sign your releases so Morphe Manager can verify a release after publication.
    1. Run `./gradlew generateSigningKey`. It creates `morphe-signing.pub` and `morphe-signing.key`.
    2. Commit `morphe-signing.pub`. Never commit `morphe-signing.key`, it is already ignored by git.
    3. Add the content of `morphe-signing.key` as the `MORPHE_SIGNING_KEY` secret in your repo
@@ -57,16 +33,11 @@ To start using this template, follow these steps:
    Every release is signed from then on. If you lose the key or it leaks, create a new one the same way;
    users then have to confirm the new key in Morphe Manager before they get your next release.
 
-10. Set up [AI issue triage](#-ai-issue-triage), or turn it off.
-
-🎉 You are now ready to start creating patches!
+5. Set up [AI issue triage](#-ai-issue-triage), or turn it off.
 
 ## 🧑‍💻 Dev usage
 
-To develop and release your Patches using this template:
-
 - **Make all changes to the `dev` branch.**
-- For local development work build your patches using the gradle task `./gradlew buildAndroid` to generate the mpp file found in `patches/build/libs/patches-*.mpp`. Apply your patches locally using Morphe Desktop tool like any other patch bundle.
 - Always use [Semantic commit](https://kapeli.com/cheat_sheets/Semantic_Commits.docset/Contents/Resources/Documents/index) messages for commits. To keep it simple use only 3 commit message types: 
   - `feat: Added a new feature`
   - `fix: Some problem now fixed`
@@ -138,13 +109,12 @@ To triage an issue again, such as after a failed run, use Actions > Issue triage
 
 ### 🛠️ Building locally
 
-- Run `./gradlew buildAndroid`
+- Use JDK 21, Android SDK Platform 37.0, and Android SDK Build Tools 36.0.0.
+- Run `./gradlew :patches:buildAndroid`.
 - The built patches .mpp file is found in `patches/build/libs/patches-*.mpp`
-- Patch the mpp file using [Morphe-Desktop](https://github.com/MorpheApp/morphe-desktop)
-  like any other patch bundle.
 
 See the [Morphe documentation](https://github.com/MorpheApp/morphe-documentation) for more information.
 
 ## 📜 License
 
-UserXYZ Patches are licensed under the [GNU General Public License v3.0](LICENSE)
+Prism Patches is licensed under the [GNU General Public License v3.0](LICENSE).

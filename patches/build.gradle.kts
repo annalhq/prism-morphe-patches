@@ -10,17 +10,16 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "app.prism.integration.twitter"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
-        contact = "na"
-        website = "na"
+        name = "Prism Patches"
+        description = "Independent patches for integrating Prism with NewX on Android"
+        source = "https://github.com/annalhq/prism-morphe-patches"
+        author = "annalhq"
+        contact = "https://github.com/annalhq/prism-morphe-patches/issues"
+        website = "https://github.com/annalhq/prism"
         license = "GPLv3"
     }
 }

@@ -1,7 +1,7 @@
 extension {
-    name = "extensions/extension.mpe"
+    name = "extensions/prism-twitter.mpe"
 }
 
 android {
-    namespace = "app.template.extension"
+    namespace = "app.prism.integration.twitter"
 }
