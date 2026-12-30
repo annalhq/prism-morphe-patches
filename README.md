@@ -12,6 +12,8 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Settings → Prism → Connection**. Generate a pairing code under **Account** in your Prism instance, then paste it into the connection screen. You can test or disconnect the saved connection from the same screen.
 
+Prism uses the native inline Grok slot, so the button is available where NewX renders that slot. See the [Piko compatibility matrix](COMPATIBILITY.md) for tested patch combinations.
+
 ## Build locally
 
 Use JDK 21, Android SDK Platform 37.0, and Android SDK Build Tools 36.0.0.
