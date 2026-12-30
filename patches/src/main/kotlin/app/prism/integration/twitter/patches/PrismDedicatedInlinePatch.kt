@@ -26,8 +26,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 
 internal const val DEDICATED_ACTION = "Lapp/prism/integration/twitter/PrismDedicatedAction;"
 private const val BAR = "Lcom/x/inlineactionbar/"
@@ -350,18 +348,5 @@ private fun bindDedicatedMeasurement(rowOwner: String, measure: MutableMethod) {
     }
 }
 
-internal fun bindDedicatedBridge(name: String, parameters: List<String>, locals: Int, code: String) {
-    val extension = mutableClassDefBy(DEDICATED_ACTION)
-    val stub = extension.methods.singleOrNull {
-        it.name == name && it.parameterTypes.map(CharSequence::toString) == parameters &&
-            AccessFlags.STATIC.isSet(it.accessFlags)
-    } ?: throw PatchException("The Prism bundle is missing the $name dedicated action bridge")
-    val replacement = MutableMethod(ImmutableMethod(
-        stub.definingClass, stub.name, stub.parameters, stub.returnType, stub.accessFlags,
-        stub.annotations, stub.hiddenApiRestrictions,
-        ImmutableMethodImplementation(locals + parameters.size, emptyList(), emptyList(), emptyList()),
-    ))
-    replacement.addInstructions(0, code)
-    extension.methods.remove(stub)
-    extension.methods.add(replacement)
-}
+internal fun bindDedicatedBridge(name: String, parameters: List<String>, locals: Int, code: String) =
+    bindPrismBridge(DEDICATED_ACTION, name, parameters, locals, code)

@@ -15,6 +15,7 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.SupportedAbi
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceFile
@@ -29,6 +30,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.util.function.Supplier
 
@@ -47,7 +49,7 @@ internal const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 @Suppress("unused")
 val inlineGrokPatch = patch(
     name = "Prism inline action",
-    description = "Adds Save to Prism to the NewX post action row.",
+    description = "Adds Save to Prism to the NewX post action row or share menu.",
     default = false,
 ) {
     compatibleWith(
@@ -79,8 +81,15 @@ val inlineGrokPatch = patch(
         required = true,
     ) { it == REPLACE_GROK || it == DEDICATED || it == INLINE_DISABLED }
 
+    val showInShareMenu by booleanOption(
+        key = "showInShareMenu",
+        default = false,
+        title = "Show in share menu",
+        description = "Adds Save to Prism alongside the post's native share actions.",
+    )
+
     extendWithAll {
-        if (inlinePlacement == INLINE_DISABLED) return@extendWithAll emptyList()
+        if (inlinePlacement == INLINE_DISABLED && showInShareMenu != true) return@extendWithAll emptyList()
         listOf(Supplier {
             object {}.javaClass.getResourceAsStream("/$PRISM_EXTENSION")
                 ?: throw PatchException("The Prism bundle is missing $PRISM_EXTENSION")
@@ -88,51 +97,20 @@ val inlineGrokPatch = patch(
     }
 
     execute {
-        if (inlinePlacement == INLINE_DISABLED) return@execute
+        if (inlinePlacement == INLINE_DISABLED && showInShareMenu != true) return@execute
 
-        val grokId = resourceId(ResourceType.DRAWABLE, "ic_vector_grok_icon")
-        val grokLabelId = resourceId(ResourceType.STRING, "post_option_ask_grok")
-        val initializer = Fingerprint(
-            definingClass = "Lcom/x/icons/",
-            name = "<clinit>",
-            returnType = "V",
-            parameters = emptyList(),
-            filters = listOf(
-                opcode(Opcode.NEW_INSTANCE),
-                literal(grokId, location = MatchAfterImmediately()),
-                methodCall(
-                    name = "<init>",
-                    parameters = listOf("I"),
-                    returnType = "V",
-                    opcodes = listOf(Opcode.INVOKE_DIRECT),
-                    location = MatchAfterImmediately(),
-                ),
-                fieldAccess(opcode = Opcode.SPUT_OBJECT, location = MatchAfterImmediately()),
-            ),
-        ).matchAllOrNull()?.singleOrNull()
-            ?: throw PatchException("Expected one NewX icon initializer for ic_vector_grok_icon")
+        val inlineEnabled = inlinePlacement != INLINE_DISABLED
+        val stockDrawable = resourceId(ResourceType.DRAWABLE, if (inlineEnabled) "ic_vector_grok_icon" else "ic_vector_share")
+        val stockLabelId = resourceId(ResourceType.STRING, if (inlineEnabled) "post_option_ask_grok" else "sharesheet_download")
+        val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, stockDrawable.toInt())
+        val prismLabelId = reserveResourceId("string", PRISM_LABEL, stockLabelId.toInt())
+        installPrismResources()
+        installPrismCaptureService()
 
-        val (allocation, resource, initialization, storage) = initializer.instructionMatches
-        if (initializer.originalMethod.instructions.count {
-                (it as? NarrowLiteralInstruction)?.narrowLiteral == grokId.toInt()
-            } != 1
-        ) {
-            throw PatchException("Multiple NewX icon initializations use ic_vector_grok_icon")
-        }
-        val iconField = storage.fieldReference
-        val constructor = initialization.methodReference
-        val allocationRegister = allocation.getInstruction<OneRegisterInstruction>().registerA
-        val invoke = initialization.getInstruction<FiveRegisterInstruction>()
-        if (allocation.instruction.getReference<TypeReference>()?.type != iconField.type ||
-            constructor.definingClass != iconField.type ||
-            invoke.registerC != allocationRegister ||
-            invoke.registerD != resource.getInstruction<OneRegisterInstruction>().registerA ||
-            storage.getInstruction<OneRegisterInstruction>().registerA != allocationRegister
-        ) {
-            throw PatchException("NewX Grok drawable initializer does not construct the expected icon object")
-        }
-
-        val renderer = findInlineGrokRenderer(iconField, grokLabelId)
+        if (showInShareMenu == true) installPrismShareMenu(prismId, prismLabelId)
+        if (!inlineEnabled) return@execute
+        val (iconField, constructor) = findNativeDrawable(stockDrawable)
+        val renderer = findInlineGrokRenderer(iconField, stockLabelId)
         val matches = renderer.instructionMatches
         val (unit, stockLabel, _, lookup) = matches
         val transition = matches[5].fieldReference
@@ -154,12 +132,8 @@ val inlineGrokPatch = patch(
             throw PatchException("NewX inline Grok string ID does not reach the Compose string lookup")
         }
 
-        val prismId = reserveResourceId("drawable", PRISM_DRAWABLE, grokId.toInt())
-        val prismSavedId = reserveResourceId("drawable", PRISM_SAVED_DRAWABLE, grokId.toInt())
-        val prismLabelId = reserveResourceId("string", PRISM_LABEL, grokLabelId.toInt())
-        val prismEditLabelId = reserveResourceId("string", PRISM_EDIT_LABEL, grokLabelId.toInt())
-        installPrismResources()
-        installPrismCaptureService()
+        val prismSavedId = reserveResourceId("drawable", PRISM_SAVED_DRAWABLE, stockDrawable.toInt())
+        val prismEditLabelId = reserveResourceId("string", PRISM_EDIT_LABEL, stockLabelId.toInt())
         if (inlinePlacement == DEDICATED) {
             installDedicatedInlineAction(
                 renderer.originalMethod, lookup.methodReference, renderCall.methodReference, constructor,
@@ -194,8 +168,45 @@ val inlineGrokPatch = patch(
     }
 
     finalize {
-        if (inlinePlacement != INLINE_DISABLED) installPikoPrismSettings()
+        if (inlinePlacement != INLINE_DISABLED || showInShareMenu == true) installPikoPrismSettings()
     }
+}
+
+internal fun findNativeDrawable(id: Long): Pair<FieldReference, MethodReference> {
+    val initializer = Fingerprint(
+        definingClass = "Lcom/x/icons/",
+        name = "<clinit>",
+        returnType = "V",
+        parameters = emptyList(),
+        filters = listOf(
+            opcode(Opcode.NEW_INSTANCE),
+            literal(id, location = MatchAfterImmediately()),
+            methodCall(
+                name = "<init>",
+                parameters = listOf("I"),
+                returnType = "V",
+                opcode = Opcode.INVOKE_DIRECT,
+                location = MatchAfterImmediately(),
+            ),
+            fieldAccess(opcode = Opcode.SPUT_OBJECT, location = MatchAfterImmediately()),
+        ),
+    ).matchAllOrNull()?.singleOrNull()
+        ?: throw PatchException("Expected one NewX icon initializer for drawable 0x${id.toString(16)}")
+
+    val (allocation, resource, initialization, storage) = initializer.instructionMatches
+    if (initializer.originalMethod.instructions.count { (it as? NarrowLiteralInstruction)?.narrowLiteral == id.toInt() } != 1) {
+        throw PatchException("Multiple NewX icon initializations use drawable 0x${id.toString(16)}")
+    }
+    val iconField = storage.fieldReference
+    val constructor = initialization.methodReference
+    val allocationRegister = allocation.getInstruction<OneRegisterInstruction>().registerA
+    val invoke = initialization.getInstruction<FiveRegisterInstruction>()
+    if (allocation.instruction.getReference<TypeReference>()?.type != iconField.type ||
+        constructor.definingClass != iconField.type || invoke.registerC != allocationRegister ||
+        invoke.registerD != resource.getInstruction<OneRegisterInstruction>().registerA ||
+        storage.getInstruction<OneRegisterInstruction>().registerA != allocationRegister
+    ) throw PatchException("NewX drawable initializer does not construct the expected icon object")
+    return iconField to constructor
 }
 
 private fun installPrismCaptureService() = resourceXml("AndroidManifest.xml").use { manifest ->
