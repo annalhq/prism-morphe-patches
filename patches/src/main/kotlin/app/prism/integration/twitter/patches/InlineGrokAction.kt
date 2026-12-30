@@ -35,6 +35,9 @@ private const val PRISM_ACTION = "Lapp/prism/integration/twitter/PrismInlineActi
 
 internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringLookup: MethodReference) {
     val inlineFlag = findInlinePlacementFlag()
+    val postId = findPostField(inlineFlag.definingClass, "postId")
+    val author = findPostField(inlineFlag.definingClass, "author")
+    val screenName = findPermalinkScreenName(postId.type, author.type)
     val wrapper = Fingerprint(
         definingClass = POST,
         isStatic = true,
@@ -89,15 +92,27 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
         throw PatchException("NewX Grok callback or menu does not flow into the expected action parameters")
     }
 
-    // Use the same AvailablePost instance that the native click callback captured.
+    // Read both values from the AvailablePost captured by the native callback.
+    // The inline branch can reuse the native callback register while creating its replacement.
     val insertion = matches[4].index + 1
     wrapper.method.addInstructions(
         insertion,
         """
             iget-boolean t0, v$post, $inlineFlag
             if-eqz t0, :stock_action
-            sget-object t0, $unit
-            invoke-static {v$context, v$post, t0}, $PRISM_ACTION->create($CONTEXT$OBJECT$OBJECT)$TAP
+            iget-object t0, v$post, $postId
+            invoke-static {t0}, Ljava/lang/String;->valueOf($OBJECT)$STRING
+            move-result-object t0
+            iget-object t1, v$post, $author
+            if-nez t1, :read_handle
+            const/4 t1, 0x0
+            goto :create_action
+            :read_handle
+            invoke-interface {t1}, $screenName
+            move-result-object t1
+            :create_action
+            sget-object v$tap, $unit
+            invoke-static {v$context, t0, t1, v$tap}, $PRISM_ACTION->create($CONTEXT$STRING$STRING$OBJECT)$TAP
             move-result-object v$tap
             invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
             move-result-object v${menu.registerA}
@@ -106,6 +121,84 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
     )
 
     adaptSharedGrokButton(sharedCall.methodReference, stringLookup, labelId)
+}
+
+private fun findPostField(postType: String, name: String): FieldReference {
+    val match = Fingerprint(
+        definingClass = postType,
+        name = "toString",
+        isStatic = false,
+        parameters = emptyList(),
+        returnType = STRING,
+        filters = listOf(
+            string(", $name="),
+            methodCall(
+                "Ljava/lang/StringBuilder;", "append", listOf(STRING),
+                opcode = Opcode.INVOKE_VIRTUAL, location = MatchAfterImmediately(),
+            ),
+            fieldAccess(
+                definingClass = postType, type = "Lcom/x/models/", opcode = Opcode.IGET_OBJECT,
+                location = MatchAfterImmediately(),
+            ),
+            methodCall(
+                "Ljava/lang/StringBuilder;", "append", listOf(OBJECT),
+                opcode = Opcode.INVOKE_VIRTUAL, location = MatchAfterImmediately(),
+            ),
+        ),
+    ).matchAllOrNull()?.singleOrNull()
+        ?: throw PatchException("Could not identify NewX AvailablePost.$name")
+
+    val (label, appendLabel, field, appendValue) = match.instructionMatches
+    val read = field.getInstruction<TwoRegisterInstruction>()
+    val labelArgs = appendLabel.getInstruction<FiveRegisterInstruction>()
+    val valueArgs = appendValue.getInstruction<FiveRegisterInstruction>()
+    val receiver = match.originalMethod.implementation?.registerCount?.minus(1)
+    if (labelArgs.registerD != label.getInstruction<OneRegisterInstruction>().registerA ||
+        valueArgs.registerC != labelArgs.registerC || valueArgs.registerD != read.registerA ||
+        read.registerB != receiver
+    ) {
+        throw PatchException("NewX AvailablePost.$name does not feed the matching debug label")
+    }
+    return field.fieldReference
+}
+
+private fun findPermalinkScreenName(postIdType: String, authorType: String): MethodReference {
+    val match = Fingerprint(
+        definingClass = "Lcom/x/models/",
+        name = "getUrl",
+        isStatic = false,
+        parameters = emptyList(),
+        returnType = STRING,
+        filters = listOf(
+            methodCall(authorType, parameters = emptyList(), returnType = STRING, opcode = Opcode.INVOKE_INTERFACE),
+            opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
+            methodCall(
+                name = "getId", parameters = emptyList(), returnType = postIdType,
+                opcode = Opcode.INVOKE_INTERFACE, location = MatchAfterImmediately(),
+            ),
+            opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
+            fieldAccess(
+                definingClass = postIdType, type = "J", opcode = Opcode.IGET_WIDE,
+                location = MatchAfterImmediately(),
+            ),
+            string("https://x.com/", MatchAfterImmediately()),
+            string("/status/", MatchAfterImmediately()),
+            methodCall(
+                parameters = listOf(STRING, STRING, STRING, "J"), returnType = STRING,
+                opcode = Opcode.INVOKE_STATIC, location = MatchAfterImmediately(),
+            ),
+        ),
+    ).matchAllOrNull()?.singleOrNull()
+        ?: throw PatchException("Could not identify the screen-name accessor used by the native NewX post permalink")
+
+    val matches = match.instructionMatches
+    val permalink = matches[7].getInstruction<FiveRegisterInstruction>()
+    if (permalink.registerD != matches[1].getInstruction<OneRegisterInstruction>().registerA ||
+        permalink.registerF != matches[4].getInstruction<TwoRegisterInstruction>().registerA
+    ) {
+        throw PatchException("NewX post permalink does not use the matched screen name and post ID")
+    }
+    return matches[0].methodReference
 }
 
 private fun findInlinePlacementFlag(): FieldReference {
