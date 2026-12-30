@@ -1,0 +1,196 @@
+package app.prism.integration.twitter.patches
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
+import app.morphe.patcher.InstructionLocation.MatchAfterWithin
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.literal
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
+import app.morphe.patcher.patch.ApkFileType
+import app.morphe.patcher.patch.AppTarget
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.SupportedAbi
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resource.resourceId
+import app.morphe.patcher.util.getReference
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+
+private const val PRISM_DRAWABLE = "prism_ic_save"
+private const val OBJECT = "Ljava/lang/Object;"
+private const val COMPOSER = "Landroidx/compose/runtime/Composer;"
+private const val MODIFIER = "Landroidx/compose/ui/Modifier;"
+
+@Suppress("unused")
+val inlineGrokIconPatch = patch(
+    name = "Prism inline icon (prototype)",
+    description = "Replaces the inline Grok icon on NewX. Tapping it still opens Grok.",
+    default = false,
+) {
+    compatibleWith(
+        Compatibility(
+            name = "NewX",
+            packageName = "com.twitter.android",
+            apkFileType = ApkFileType.XAPK,
+            targets = listOf(
+                AppTarget(
+                    version = "12.53.0-prod.01",
+                    versionCodes = mapOf(SupportedAbi.ARM64_V8A to 312530001),
+                    isExperimental = true,
+                    minSdk = 32,
+                ),
+            ),
+        ),
+    )
+
+    execute {
+        val grokId = resourceId(ResourceType.DRAWABLE, "ic_vector_grok_icon")
+        val initializer = Fingerprint(
+            definingClass = "Lcom/x/icons/",
+            name = "<clinit>",
+            returnType = "V",
+            parameters = emptyList(),
+            filters = listOf(
+                opcode(Opcode.NEW_INSTANCE),
+                literal(grokId, location = MatchAfterImmediately()),
+                methodCall(
+                    name = "<init>",
+                    parameters = listOf("I"),
+                    returnType = "V",
+                    opcodes = listOf(Opcode.INVOKE_DIRECT),
+                    location = MatchAfterImmediately(),
+                ),
+                fieldAccess(opcode = Opcode.SPUT_OBJECT, location = MatchAfterImmediately()),
+            ),
+        ).matchAllOrNull()?.singleOrNull()
+            ?: throw PatchException("Expected one NewX icon initializer for ic_vector_grok_icon")
+
+        val (allocation, resource, initialization, storage) = initializer.instructionMatches
+        if (initializer.originalMethod.instructions.count {
+                (it as? NarrowLiteralInstruction)?.narrowLiteral == grokId.toInt()
+            } != 1
+        ) {
+            throw PatchException("Multiple NewX icon initializations use ic_vector_grok_icon")
+        }
+        val iconField = storage.fieldReference
+        val constructor = initialization.methodReference
+        val allocationRegister = allocation.getInstruction<OneRegisterInstruction>().registerA
+        val invoke = initialization.getInstruction<FiveRegisterInstruction>()
+        if (allocation.instruction.getReference<TypeReference>()?.type != iconField.type ||
+            constructor.definingClass != iconField.type ||
+            invoke.registerC != allocationRegister ||
+            invoke.registerD != resource.getInstruction<OneRegisterInstruction>().registerA ||
+            storage.getInstruction<OneRegisterInstruction>().registerA != allocationRegister
+        ) {
+            throw PatchException("NewX Grok drawable initializer does not construct the expected icon object")
+        }
+
+        val renderer = findInlineGrokRenderer(iconField)
+        val transition = renderer.instructionMatches[3].fieldReference
+        if (renderer.originalMethod.instructions.count {
+                it.opcode == Opcode.SGET_OBJECT && it.getReference<FieldReference>() == transition
+            } != 1
+        ) {
+            throw PatchException("Multiple Grok shared-transition branches in the NewX icon renderer")
+        }
+        val iconRead = renderer.instructionMatches[5]
+        val renderCall = renderer.instructionMatches[6]
+        val iconRegister = iconRead.getInstruction<OneRegisterInstruction>().registerA
+        if (renderCall.getInstruction<RegisterRangeInstruction>().startRegister != iconRegister) {
+            throw PatchException("NewX inline Grok icon register does not reach the Compose renderer")
+        }
+
+        val prismId = installPrismDrawable(grokId.toInt())
+        val method = renderer.method
+        // Keep the existing renderer and let it apply the row's sizing and tint to the new icon.
+        method.addInstructions(
+            iconRead.index + 1,
+            """
+                const t0, $prismId
+                invoke-direct {v$iconRegister, t0}, $constructor
+            """,
+        )
+        method.replaceInstruction(iconRead.index, "new-instance v$iconRegister, ${iconField.type}")
+    }
+}
+
+private fun findInlineGrokRenderer(iconField: FieldReference) = Fingerprint(
+    definingClass = "Lcom/x/urt/items/notification/",
+    name = "invoke",
+    isStatic = false,
+    parameters = listOf(OBJECT, OBJECT, OBJECT),
+    returnType = OBJECT,
+    filters = listOf(
+        literal(resourceId(ResourceType.STRING, "post_option_ask_grok")),
+        opcode(Opcode.PACKED_SWITCH),
+        fieldAccess(definingClass = "Lcom/x/compose/theme/", type = "J", opcode = Opcode.IGET_WIDE),
+        fieldAccess(
+            definingClass = "Lcom/x/sharedtransitions/",
+            name = "Grok",
+            opcode = Opcode.SGET_OBJECT,
+        ),
+        fieldAccess(
+            definingClass = "Landroidx/compose/ui/unit/",
+            type = "F",
+            opcode = Opcode.IGET,
+            location = MatchAfterWithin(12),
+        ),
+        fieldAccess(iconField, Opcode.SGET_OBJECT, MatchAfterWithin(12)),
+        methodCall(
+            definingClass = "Lcom/x/compose/core/",
+            parameters = listOf(iconField.type, "Ljava/lang/String;", MODIFIER, "J", "Z", COMPOSER, "I", "I"),
+            returnType = "V",
+            opcodes = listOf(Opcode.INVOKE_STATIC_RANGE),
+            location = MatchAfterWithin(8),
+        ),
+    ),
+).matchAllOrNull()?.singleOrNull()
+    ?: throw PatchException("Expected one NewX inline Grok icon renderer with the Grok shared transition")
+
+private fun installPrismDrawable(stockIconId: Int): Int {
+    val resourcePath = "drawable/$PRISM_DRAWABLE.xml"
+    val drawable = object {}.javaClass.getResourceAsStream("/prism/newx/$resourcePath")
+        ?: throw PatchException("The Prism bundle is missing $resourcePath")
+
+    return drawable.use { source ->
+        // The bytecode needs the new ID before Morphe encodes the resources. Declare it in
+        // the current public table so the resource encoder keeps the same ID.
+        val id = resourceXml("res/values/public.xml").use { publicXml ->
+            val drawables = publicXml.elements("public").filter { it.attribute("type") == "drawable" }
+            if (drawables.any { it.attribute("name") == PRISM_DRAWABLE }) {
+                throw PatchException("NewX already defines drawable/$PRISM_DRAWABLE")
+            }
+            val lastId = drawables.maxOfOrNull {
+                it.attribute("id")?.removePrefix("0x")?.toIntOrNull(16)
+                    ?: throw PatchException("Could not read a NewX drawable ID from public.xml")
+            } ?: throw PatchException("NewX public.xml has no drawable IDs")
+            val nextId = lastId + 1
+            if (nextId ushr 16 != stockIconId ushr 16) {
+                throw PatchException("Could not allocate a Prism drawable ID in the NewX drawable type")
+            }
+            publicXml.root.appendChild("public") {
+                setAttribute("type", "drawable")
+                setAttribute("name", PRISM_DRAWABLE)
+                setAttribute("id", "0x${nextId.toString(16)}")
+            }
+            nextId
+        }
+        val target = resourceFile("res/$resourcePath", copy = false)
+        target.parentFile?.mkdirs()
+        target.outputStream().use { source.copyTo(it) }
+        id
+    }
+}

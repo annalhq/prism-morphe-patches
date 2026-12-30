@@ -14,7 +14,7 @@ An independent Morphe patch bundle in development for saving posts from NewX on 
      If you wish to manually keep this list updated then remove the PATCHES_START and PATCHES_END 
      comment blocks entirely. -->
 
-The bundle currently contains zero selectable patches. The release workflow will generate this list when patches are published.
+The bundle includes an opt-in **Prism inline icon (prototype)** patch for NewX `12.53.0-prod.01`. It replaces the inline Grok icon. Tapping the prototype still opens Grok.
 
 &nbsp;
 
