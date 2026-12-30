@@ -10,7 +10,7 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 <!-- PATCHES_END -->
 
-In Morphe Manager’s Expert mode, open the patch’s options and choose **Inline action placement → Replace Grok** or **Disabled**. Select **Disabled** to keep the inline Grok action as provided by your other selected patches. The choice takes effect when you patch NewX.
+In Morphe Manager’s Expert mode, open **Inline action placement**. **Replace Grok** is the default. **Add dedicated Prism action (experimental)** keeps Grok and adds Prism on main post rows that use NewX’s packed layout and have room for the button. **Disabled** skips the Prism patch. The choice takes effect when you patch NewX.
 
 When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Settings → Prism → Connection**. Generate a pairing code under **Account** in your Prism instance, then paste it into the connection screen. You can test or disconnect the saved connection from the same screen.
 

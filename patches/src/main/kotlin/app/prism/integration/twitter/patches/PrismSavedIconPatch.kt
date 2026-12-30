@@ -99,7 +99,7 @@ internal fun bindPrismSavedState(iconClass: String, postId: FieldReference, wrap
     return field
 }
 
-private fun bindSnapshotState() {
+internal fun bindSnapshotState() {
     val factory = Fingerprint(
         definingClass = RUNTIME,
         isStatic = true,

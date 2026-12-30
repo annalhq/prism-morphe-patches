@@ -34,6 +34,7 @@ import java.util.function.Supplier
 
 private const val PRISM_EXTENSION = "extensions/prism-twitter.mpe"
 private const val REPLACE_GROK = "replace_grok"
+private const val DEDICATED = "dedicated"
 private const val INLINE_DISABLED = "disabled"
 internal const val PRISM_DRAWABLE = "prism_ic_save"
 private const val PRISM_SAVED_DRAWABLE = "prism_ic_saved"
@@ -46,7 +47,7 @@ internal const val MODIFIER = "Landroidx/compose/ui/Modifier;"
 @Suppress("unused")
 val inlineGrokPatch = patch(
     name = "Prism inline action",
-    description = "Replaces the inline Grok action with a Save to Prism button that saves posts to a paired Prism instance.",
+    description = "Adds Save to Prism to the NewX post action row.",
     default = false,
 ) {
     compatibleWith(
@@ -70,12 +71,13 @@ val inlineGrokPatch = patch(
         default = REPLACE_GROK,
         values = mapOf(
             "Replace Grok" to REPLACE_GROK,
+            "Add dedicated Prism action (experimental)" to DEDICATED,
             "Disabled" to INLINE_DISABLED,
         ),
         title = "Inline action placement",
         description = "Choose where Save to Prism appears in the post action row.",
         required = true,
-    ) { it == REPLACE_GROK || it == INLINE_DISABLED }
+    ) { it == REPLACE_GROK || it == DEDICATED || it == INLINE_DISABLED }
 
     extendWithAll {
         if (inlinePlacement == INLINE_DISABLED) return@extendWithAll emptyList()
@@ -158,6 +160,13 @@ val inlineGrokPatch = patch(
         val prismEditLabelId = reserveResourceId("string", PRISM_EDIT_LABEL, grokLabelId.toInt())
         installPrismResources()
         installPrismCaptureService()
+        if (inlinePlacement == DEDICATED) {
+            installDedicatedInlineAction(
+                renderer.originalMethod, lookup.methodReference, renderCall.methodReference, constructor,
+                unit.fieldReference, prismId, prismSavedId, prismLabelId, prismEditLabelId,
+            )
+            return@execute
+        }
         val savedState = replaceInlineGrokAction(unit.fieldReference, prismLabelId, prismEditLabelId,
             lookup.methodReference, renderer.originalMethod.definingClass)
 

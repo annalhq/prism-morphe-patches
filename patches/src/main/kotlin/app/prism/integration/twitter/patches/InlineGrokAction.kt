@@ -136,7 +136,7 @@ internal fun replaceInlineGrokAction(
     return bindPrismSavedState(iconClass, postId, wrapper.originalMethod)
 }
 
-private fun findAuthorName(authorType: String): MethodReference {
+internal fun findAuthorName(authorType: String): MethodReference {
     val authorClass = classDefByOrNull(authorType)
     if (authorClass == null || !AccessFlags.INTERFACE.isSet(authorClass.accessFlags)) {
         throw PatchException("Expected a NewX author interface for the post display name")
@@ -147,7 +147,7 @@ private fun findAuthorName(authorType: String): MethodReference {
     } ?: throw PatchException("Expected one getName() String accessor on the NewX post author interface")
 }
 
-private fun findPostField(postType: String, name: String): FieldReference {
+internal fun findPostField(postType: String, name: String): FieldReference {
     val match = Fingerprint(
         definingClass = postType,
         name = "toString",
@@ -186,7 +186,7 @@ private fun findPostField(postType: String, name: String): FieldReference {
     return field.fieldReference
 }
 
-private fun findPermalinkScreenName(postIdType: String, authorType: String): MethodReference {
+internal fun findPermalinkScreenName(postIdType: String, authorType: String): MethodReference {
     val match = Fingerprint(
         definingClass = "Lcom/x/models/",
         name = "getUrl",
@@ -225,7 +225,7 @@ private fun findPermalinkScreenName(postIdType: String, authorType: String): Met
     return matches[0].methodReference
 }
 
-private fun findInlinePlacementFlag(): FieldReference {
+internal fun findInlinePlacementFlag(): FieldReference {
     val post = Fingerprint(
         definingClass = POST,
         name = "toString",
@@ -259,7 +259,7 @@ private fun findInlinePlacementFlag(): FieldReference {
     return flag.fieldReference
 }
 
-private fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodReference, labelId: Int, editLabelId: Int) {
+internal fun adaptSharedGrokButton(button: MethodReference, stringLookup: MethodReference, labelId: Int, editLabelId: Int) {
     val nativeMenuLabel = resourceId(ResourceType.STRING, "ask_grok_menu_action")
     val renderer = Fingerprint(
         definingClass = button.definingClass,
