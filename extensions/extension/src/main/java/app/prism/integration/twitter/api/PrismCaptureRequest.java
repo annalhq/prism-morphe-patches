@@ -45,7 +45,7 @@ public final class PrismCaptureRequest {
                 UUID.fromString(command.getString("id")), command.getString("title"), command.getString("url"), payload);
     }
 
-    private static boolean validTitle(String title) {
+    static boolean validTitle(String title) {
         if (title == null) {
             return false;
         }

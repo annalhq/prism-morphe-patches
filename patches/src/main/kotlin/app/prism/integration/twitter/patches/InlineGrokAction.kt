@@ -11,10 +11,12 @@ import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.resourceId
 import app.morphe.patcher.string
 import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -38,6 +40,7 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
     val postId = findPostField(inlineFlag.definingClass, "postId")
     val author = findPostField(inlineFlag.definingClass, "author")
     val screenName = findPermalinkScreenName(postId.type, author.type)
+    val displayName = findAuthorName(author.type)
     val wrapper = Fingerprint(
         definingClass = POST,
         isStatic = true,
@@ -92,27 +95,30 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
         throw PatchException("NewX Grok callback or menu does not flow into the expected action parameters")
     }
 
-    // Read both values from the AvailablePost captured by the native callback.
-    // The inline branch can reuse the native callback register while creating its replacement.
+    // Read the post and author from the same AvailablePost captured by the native callback.
     val insertion = matches[4].index + 1
     wrapper.method.addInstructions(
         insertion,
         """
             iget-boolean t0, v$post, $inlineFlag
             if-eqz t0, :stock_action
-            iget-object t0, v$post, $postId
-            invoke-static {t0}, Ljava/lang/String;->valueOf($OBJECT)$STRING
-            move-result-object t0
-            iget-object t1, v$post, $author
-            if-nez t1, :read_handle
-            const/4 t1, 0x0
-            goto :create_action
-            :read_handle
-            invoke-interface {t1}, $screenName
+            move-object/from16 t0, v$context
+            iget-object t1, v$post, $postId
+            invoke-static {t1}, Ljava/lang/String;->valueOf($OBJECT)$STRING
             move-result-object t1
+            iget-object t4, v$post, $author
+            if-nez t4, :read_author
+            const/16 t2, 0x0
+            const/16 t3, 0x0
+            goto :create_action
+            :read_author
+            invoke-interface {t4}, $screenName
+            move-result-object t2
+            invoke-interface {t4}, $displayName
+            move-result-object t3
             :create_action
-            sget-object v$tap, $unit
-            invoke-static {v$context, t0, t1, v$tap}, $PRISM_ACTION->create($CONTEXT$STRING$STRING$OBJECT)$TAP
+            sget-object t4, $unit
+            invoke-static/range {t0 .. t4}, $PRISM_ACTION->create($CONTEXT$STRING$STRING$STRING$OBJECT)$TAP
             move-result-object v$tap
             invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
             move-result-object v${menu.registerA}
@@ -121,6 +127,17 @@ internal fun replaceInlineGrokAction(unit: FieldReference, labelId: Int, stringL
     )
 
     adaptSharedGrokButton(sharedCall.methodReference, stringLookup, labelId)
+}
+
+private fun findAuthorName(authorType: String): MethodReference {
+    val authorClass = classDefByOrNull(authorType)
+    if (authorClass == null || !AccessFlags.INTERFACE.isSet(authorClass.accessFlags)) {
+        throw PatchException("Expected a NewX author interface for the post display name")
+    }
+    return authorClass.methods.singleOrNull {
+        it.name == "getName" && it.parameterTypes.isEmpty() && it.returnType == STRING &&
+            AccessFlags.PUBLIC.isSet(it.accessFlags) && !AccessFlags.STATIC.isSet(it.accessFlags)
+    } ?: throw PatchException("Expected one getName() String accessor on the NewX post author interface")
 }
 
 private fun findPostField(postType: String, name: String): FieldReference {

@@ -25,9 +25,13 @@ final class PrismPostCapture {
     private PrismPostCapture() {}
 
     static PrismCaptureRequest prepare(String postId, String screenName) {
+        return prepare(postId, screenName, null, PrismTitleTemplate.DEFAULT);
+    }
+
+    static PrismCaptureRequest prepare(String postId, String screenName, String displayName, String template) {
         if (postId == null || !POST_ID.matcher(postId).matches()) return null;
         boolean hasAuthor = screenName != null && SCREEN_NAME.matcher(screenName).matches();
-        String title = hasAuthor ? "Post by @" + screenName + " on X" : "Post on X";
+        String title = PrismTitleTemplate.render(template, hasAuthor ? screenName : null, displayName);
         String permalink = "https://x.com/" + (hasAuthor ? screenName : "i") + "/status/" + postId;
         return new PrismCaptureRequest(title, permalink);
     }

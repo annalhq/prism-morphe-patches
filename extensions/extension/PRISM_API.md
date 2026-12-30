@@ -23,7 +23,7 @@ Send `POST /api/v1/extension/bookmarks` with `Authorization: Bearer <extension t
 }
 ```
 
-`operationId` and `command.id` are distinct UUIDs. `title` is required and limited to 500 characters. The inline action supplies `Post by @handle on X` and `https://x.com/{handle}/status/{id}` when the author handle is available. Its fallback is `Post on X` and `https://x.com/i/status/{id}`. It sends an empty `tagIds` array. [Bookmark route](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/extension/bookmarks/%2Bserver.ts) · [Command validation](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/lib/domain/validation.ts)
+`operationId` and `command.id` are distinct UUIDs. `title` is required and limited to 500 characters. The inline action expands the saved template before queuing the request. `{username}` is the author’s `@handle`, and `{display_name}` is the profile name from the loaded post, with the handle as a fallback. The default title is `Post by @handle on X`, or `Post on X` if the handle is missing. The action uses `https://x.com/{handle}/status/{id}` when the handle is available and `https://x.com/i/status/{id}` otherwise. It sends an empty `tagIds` array. [Bookmark route](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/routes/api/v1/extension/bookmarks/%2Bserver.ts) · [Command validation](https://github.com/annalhq/prism/blob/505d8501c232f1c556cb21438247be58f74377be/frontend/src/lib/domain/validation.ts)
 
 | HTTP | Result | Body |
 | --- | --- | --- |

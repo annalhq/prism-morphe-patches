@@ -22,7 +22,8 @@ private const val PIKO_ACTIVITY = "app.morphe.extension.newx.settings.NewXSettin
 private const val PIKO_BUTTON = "Lapp/morphe/extension/crimera/ui/ButtonView;"
 private const val SETTINGS_PACKAGE = "Lapp/prism/integration/twitter/settings/"
 private const val PRISM_WIDGETS = "${SETTINGS_PACKAGE}PrismSettingsWidgets;"
-private const val FRAGMENT = "${SETTINGS_PACKAGE}PrismSettingsFragment;"
+private const val CONNECTION_FRAGMENT = "${SETTINGS_PACKAGE}PrismSettingsFragment;"
+private const val TITLE_FRAGMENT = "${SETTINGS_PACKAGE}PrismTitleTemplateFragment;"
 private const val STRING = "Ljava/lang/String;"
 private const val CONTEXT = "Landroid/content/Context;"
 private const val CHAR_SEQUENCE = "Ljava/lang/CharSequence;"
@@ -132,11 +133,20 @@ internal fun installPikoPrismSettings() {
             const/16 t4, 0x0
             invoke-static/range {t0 .. t4}, $REGISTRY->$REGISTER_SCREEN
 
-            const-string t2, "$FRAGMENT"
+            const-string t2, "$CONNECTION_FRAGMENT"
+            invoke-static/range {t1 .. t2}, $REGISTRY->$CONFIGURE_SCREEN
+
+            const-string t1, "prism.settings.title_template"
+            const-string t2, "prism_settings_template"
+            const-string t3, "prism_settings_template_summary"
+            const/16 t4, 0x64
+            invoke-static/range {t0 .. t4}, $REGISTRY->$REGISTER_SCREEN
+
+            const-string t2, "$TITLE_FRAGMENT"
             invoke-static/range {t1 .. t2}, $REGISTRY->$CONFIGURE_SCREEN
         """,
     )
-    logger.info("Added Prism Connection to Piko Settings.")
+    logger.info("Added Prism Connection and Title template to Piko Settings.")
 }
 
 private fun MethodReference.signature() = "$name(${parameterTypes.joinToString("")})$returnType"

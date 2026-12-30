@@ -12,6 +12,8 @@ An independent [Morphe](https://morphe.software/) patch bundle for integrating [
 
 When patching with Piko v3.13.0 and its NewX settings enabled, open **Piko Settings → Prism → Connection**. Generate a pairing code under **Account** in your Prism instance, then paste it into the connection screen. You can test or disconnect the saved connection from the same screen.
 
+Use **Piko Settings → Prism → Title template** to set the title for single-tap saves. For example, `twt by {username}` becomes `twt by @example`. Use `{display_name}` for the author’s profile name.
+
 Prism uses the native inline Grok slot, so the button is available where NewX renders that slot. See the [Piko compatibility matrix](COMPATIBILITY.md) for tested patch combinations.
 
 ## Build locally

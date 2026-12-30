@@ -1,5 +1,9 @@
 package app.prism.integration.twitter.settings;
 
+import static app.prism.integration.twitter.settings.PrismSettingsWidgets.add;
+import static app.prism.integration.twitter.settings.PrismSettingsWidgets.dp;
+import static app.prism.integration.twitter.settings.PrismSettingsWidgets.text;
+
 import android.app.Fragment;
 import android.content.Context;
 import android.os.Bundle;
@@ -272,23 +276,7 @@ public final class PrismSettingsFragment extends Fragment {
         }
     }
 
-    private static void add(LinearLayout body, View view, int top) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(body.getContext(), top);
-        body.addView(view, params);
-    }
-
     private static void setVisible(View view, boolean visible) {
         view.setVisibility(visible ? View.VISIBLE : View.GONE);
-    }
-
-    private static int dp(Context context, int value) {
-        return Math.round(value * context.getResources().getDisplayMetrics().density);
-    }
-
-    private static String text(Context context, String name, Object... values) {
-        int id = context.getResources().getIdentifier("prism_settings_" + name, "string", context.getPackageName());
-        return context.getString(id, values);
     }
 }

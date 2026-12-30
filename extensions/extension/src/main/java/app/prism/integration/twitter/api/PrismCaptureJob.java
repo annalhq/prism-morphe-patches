@@ -41,9 +41,9 @@ public final class PrismCaptureJob extends JobService {
     // JobService callbacks and completion dispatch run on the main thread.
     private final Map<Integer, Delivery> running = new HashMap<>();
 
-    public static void enqueue(Context context, String postId, String screenName) {
+    public static void enqueue(Context context, String postId, String screenName, String displayName) {
         try {
-            ENQUEUE.execute(() -> persist(context, postId, screenName));
+            ENQUEUE.execute(() -> persist(context, postId, screenName, displayName));
         } catch (RejectedExecutionException busy) {
             feedback(context, Outcome.BUSY);
         }
@@ -57,8 +57,9 @@ public final class PrismCaptureJob extends JobService {
         }
     }
 
-    private static void persist(Context context, String postId, String screenName) {
-        PrismCaptureRequest request = PrismPostCapture.prepare(postId, screenName);
+    private static void persist(Context context, String postId, String screenName, String displayName) {
+        String template = PrismTitlePreferences.load(context);
+        PrismCaptureRequest request = PrismPostCapture.prepare(postId, screenName, displayName, template);
         if (request == null) {
             feedback(context, Outcome.POST_UNAVAILABLE);
             return;

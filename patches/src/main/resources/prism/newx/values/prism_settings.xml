@@ -3,6 +3,14 @@
     <string name="prism_settings_title">Prism</string>
     <string name="prism_settings_connection">Connection</string>
     <string name="prism_settings_connection_summary">Pair a Prism instance or manage this connection</string>
+    <string name="prism_settings_template">Title template</string>
+    <string name="prism_settings_template_summary">Set the title used by single-tap saves</string>
+    <string name="prism_settings_template_help">Use {username} for the author’s handle and {display_name} for their profile name. Clear the field to use the default.</string>
+    <string name="prism_settings_template_preview">Preview: %1$s</string>
+    <string name="prism_settings_template_invalid">Use only the listed placeholders and keep the template within 500 characters.</string>
+    <string name="prism_settings_template_save">Save template</string>
+    <string name="prism_settings_template_saved">Title template saved.</string>
+    <string name="prism_settings_template_save_failed">Could not save the title template. Try again.</string>
     <string name="prism_settings_connect_title">Connect to Prism</string>
     <string name="prism_settings_pairing_help">Open Account in Prism, generate a pairing code, and paste it here.</string>
     <string name="prism_settings_pairing_code">Pairing code</string>
