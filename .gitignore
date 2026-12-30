@@ -133,4 +133,5 @@ node_modules/
 .idea/
 local.properties
 
-docs/
+/docs/*
+!/docs/newx-inline-action-investigation.md

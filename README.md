@@ -1,6 +1,6 @@
 # Prism Patches
 
-An independent [Morphe](https://morphe.software/) patch bundle for integrating [Prism](https://github.com/annalhq/prism) with NewX on Android.
+Save posts from NewX on Android to your own Prism instance. Prism Patches is an independent Morphe patch source that can be applied alongside upstream Piko. [Prism](https://github.com/annalhq/prism) · [Morphe](https://morphe.software/)
 
 ## Current support
 
@@ -12,15 +12,15 @@ Experimental support for NewX `12.53.0-prod.01` on arm64 (Android 12L or later).
 
 ## Install with Morphe Manager
 
-1. Add [Piko](https://morphe.software/add-source?github=crimera/piko) and import the locally built Prism `.mpp` as a separate patch source. After the first release, you can [add Prism from GitHub](https://morphe.software/add-source?github=annalhq/prism-morphe-patches) instead.
-2. Select the original NewX `12.53.0-prod.01` arm64 XAPK. In Expert mode, enable **Prism inline action** alongside Piko’s NewX settings. Apply both sources in one pass.
-3. Install the patched app. Open **Piko Settings → Prism → Connection**, choose a device name and paste a pairing code from **Account** in Prism. Tap **Connect**.
+1. Add Piko and Prism as separate patch sources. Import a [locally built](#build-locally) Prism `.mpp` from **Patch sources** or use the Prism GitHub source once a release is available. [Add Piko](https://morphe.software/add-source?github=crimera/piko) · [Add Prism](https://morphe.software/add-source?github=annalhq/prism-morphe-patches)
+2. Turn on **Experimental app versions** for the Prism source. In Expert mode, select both sources for the stock NewX `12.53.0-prod.01` arm64 XAPK. Enable **Prism inline action** and Piko’s NewX settings, then patch and install. [Morphe patch source guide](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
+3. Generate a pairing code in **Account** on your Prism instance. In NewX, open **Piko Settings → Prism → Connection**, enter a device name, paste the code, and tap **Connect**.
 
-The connection screen also lets you rename the device, test the connection or disconnect. The settings screens require a compatible Piko settings host. See [compatibility](COMPATIBILITY.md) for the combinations checked with Piko 3.13.0.
+Use **Connection** to rename the device, test the connection, or disconnect. The settings screens require a compatible Piko settings host. [Compatibility and validation](COMPATIBILITY.md)
 
 ## Save a post
 
-Tap **Save to Prism** to save in the background. Press and hold to replace the suggested title, optionally **Add tag**, then tap **Save** or use the keyboard’s **Done** action. A filled icon marks posts confirmed by Prism during this session.
+Tap **Save to Prism** to queue a background save. On the inline button, press and hold to replace the suggested title, optionally **Add tag**, then tap **Save** or use the keyboard’s **Done** action. A filled icon marks posts confirmed by Prism during this session.
 
 Set **Piko Settings → Prism → Title template** to customize quick saves. Tap `{username}` or `{display_name}` to insert a field. For example, `twt by {username}` becomes `twt by @example`.
 
@@ -46,7 +46,7 @@ Use JDK 21, Android SDK Platform 37.0, and Android SDK Build Tools 36.0.0.
 ./gradlew :patches:buildAndroid
 ```
 
-The patch bundle is generated at `patches/build/libs/patches-*.mpp`.
+The bundle is written to `patches/build/libs/patches-*.mpp`. Import the main bundle, excluding the sources and Javadoc archives. [Integration API](extensions/extension/PRISM_API.md) · [NewX action hooks](docs/newx-inline-action-investigation.md)
 
 ## License
 
