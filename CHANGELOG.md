@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/annalhq/prism-morphe-patches/compare/v1.1.1...v1.1.2) (2027-01-02)
+
+### 🔧 Improvements
+
+* sync bookmark saves in the background ([323cb22](https://github.com/annalhq/prism-morphe-patches/commit/323cb2267fee07b4b3c1005aaef6e35f91ada66a))
+
 ## [1.1.1](https://github.com/annalhq/prism-morphe-patches/compare/v1.1.0...v1.1.1) (2026-12-30)
 
 ### 🚀 Updated App Support
