@@ -5,6 +5,7 @@ import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,10 +16,12 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.prism.integration.twitter.api.PrismCaptureJob;
 import java.lang.ref.WeakReference;
 
-/** Transient, non-interactive feedback in the foreground NewX window. Main thread only. */
+/** Save confirmations and the retry notice in the foreground NewX window. Main thread only. */
 public final class PrismSaveConfirmation {
     private static final int DISPLAY_MS = 1800;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -26,6 +29,7 @@ public final class PrismSaveConfirmation {
     private static WeakReference<Activity> foreground = new WeakReference<>(null);
     private static boolean tracking;
     private static TextView pill;
+    private static View failed;
 
     private PrismSaveConfirmation() {}
 
@@ -46,6 +50,8 @@ public final class PrismSaveConfirmation {
                 public void onActivityResumed(Activity activity) {
                     dismiss();
                     foreground = new WeakReference<>(activity);
+                    dismissFailed();
+                    PrismCaptureJob.showFailures(activity.getApplicationContext());
                 }
 
                 @Override
@@ -53,12 +59,106 @@ public final class PrismSaveConfirmation {
                     if (foreground.get() == activity) {
                         foreground.clear();
                         dismiss();
+                        dismissFailed();
                     }
                 }
             });
             tracking = true;
         }
         return activity;
+    }
+
+    /** Offers to retry failed saves. Stays until the user retries, dismisses it, or leaves the screen. */
+    public static void showFailed(int count, boolean connectionRejected) {
+        Activity activity = foreground.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (!(activity.getWindow().peekDecorView() instanceof FrameLayout decor)) return;
+        dismissFailed();
+
+        Context app = activity.getApplicationContext();
+        int[] colors = colors(activity);
+        var notice = new LinearLayout(activity);
+        notice.setGravity(Gravity.CENTER_VERTICAL);
+        notice.setBackground(surface(activity, colors[0]));
+        notice.setElevation(dp(activity, 4));
+        notice.setPaddingRelative(dp(activity, 16), 0, dp(activity, 4), 0);
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        var message = new TextView(activity);
+        message.setText(connectionRejected ? text(activity, "prism_capture_auth_required")
+                : count == 1 ? text(activity, "prism_capture_failed")
+                : text(activity, "prism_capture_failed_many", count));
+        message.setTextColor(colors[1]);
+        message.setTextSize(14);
+        notice.addView(message, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        notice.addView(action(activity, text(activity, "prism_capture_retry"), colors[1], () -> PrismCaptureJob.retryFailed(app)));
+        var close = action(activity, "✕", colors[1], () -> PrismCaptureJob.discardFailed(app));
+        close.setContentDescription(text(activity, "prism_capture_dismiss"));
+        notice.addView(close);
+
+        var position = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        int side = dp(activity, 12);
+        // Clears NewX's bottom navigation bar.
+        position.setMargins(side, 0, side, dp(activity, 72));
+        var insets = decor.getRootWindowInsets();
+        if (insets != null) {
+            var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            position.bottomMargin += safe.bottom;
+            position.leftMargin += safe.left;
+            position.rightMargin += safe.right;
+        }
+        decor.addView(notice, position);
+        failed = notice;
+    }
+
+    public static void dismissFailed() {
+        if (failed != null && failed.getParent() instanceof ViewGroup parent) parent.removeView(failed);
+        failed = null;
+    }
+
+    private static TextView action(Activity activity, String label, int color, Runnable run) {
+        var view = new TextView(activity);
+        view.setText(label);
+        view.setTextColor(color);
+        view.setTextSize(14);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setGravity(Gravity.CENTER);
+        view.setMinWidth(dp(activity, 48));
+        view.setMinHeight(dp(activity, 48));
+        view.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+        view.setOnClickListener(clicked -> {
+            dismissFailed();
+            run.run();
+        });
+        return view;
+    }
+
+    private static String text(Context context, String name, Object... values) {
+        int id = context.getResources().getIdentifier(name, "string", context.getPackageName());
+        return context.getString(id, values);
+    }
+
+    /** NewX's text color as the background, and its background color as the text. */
+    private static int[] colors(Activity activity) {
+        var colors = activity.obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary,
+                android.R.attr.colorBackground});
+        int background = colors.getColor(0, Color.BLACK) | 0xFF000000;
+        int foreground = colors.getColor(1, Color.WHITE) | 0xFF000000;
+        colors.recycle();
+        return new int[] {background, foreground};
+    }
+
+    private static GradientDrawable surface(Activity activity, int color) {
+        var shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(activity, 32));
+        return shape;
+    }
+
+    /** Corrects a pill that is still on screen. A late answer to an old save shows nothing. */
+    public static void showAlreadySaved() {
+        if (pill != null) show(true);
     }
 
     public static void show(boolean alreadySaved) {
@@ -106,16 +206,9 @@ public final class PrismSaveConfirmation {
 
     private static TextView createPill(Activity activity, int iconId) {
         var view = new TextView(activity);
-        var colors = activity.obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary,
-                android.R.attr.colorBackground});
-        int background = colors.getColor(0, Color.BLACK) | 0xFF000000;
-        int foreground = colors.getColor(1, Color.WHITE) | 0xFF000000;
-        colors.recycle();
-
-        var shape = new GradientDrawable();
-        shape.setColor(background);
-        shape.setCornerRadius(dp(activity, 32));
-        view.setBackground(shape);
+        int[] colors = colors(activity);
+        int foreground = colors[1];
+        view.setBackground(surface(activity, colors[0]));
         view.setTextColor(foreground);
         view.setTextSize(14);
         view.setGravity(Gravity.CENTER_VERTICAL);

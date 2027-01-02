@@ -2,13 +2,17 @@ package app.prism.integration.twitter.api;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import app.prism.integration.twitter.api.PrismPostCapture.Outcome;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.Rule;
@@ -51,13 +55,13 @@ public class PrismCaptureOutboxTest {
         Jobs jobs = new Jobs();
         PrismCaptureRequest initial = PrismPostCapture.prepare(POST, null);
         new PrismCaptureOutbox(directory).enqueue(POST, CONNECTION, initial, jobs);
-        for (int attempt = 1; attempt <= 5; attempt++) {
+        for (int attempt = 1; attempt <= 10; attempt++) {
             var reopened = new PrismCaptureOutbox(directory);
             var entry = reopened.load(0, initial.operationId());
             assertEquals(attempt - 1, entry.failures);
             assertEquals(initial.json(), entry.request.json());
-            assertEquals(attempt == 5 ? PrismCaptureOutbox.Completion.FINISHED : PrismCaptureOutbox.Completion.RETRY,
-                    reopened.complete(entry, true));
+            assertEquals(attempt == 10 ? PrismCaptureOutbox.Completion.FAILED : PrismCaptureOutbox.Completion.RETRY,
+                    reopened.complete(entry, Outcome.SERVER_ERROR));
         }
         var reopened = new PrismCaptureOutbox(directory);
         assertNull(reopened.load(0, initial.operationId()));
@@ -84,7 +88,7 @@ public class PrismCaptureOutboxTest {
 
         PrismCaptureRequest replacement = PrismPostCapture.prepare(POST, "another");
         assertEquals(PrismCaptureOutbox.Queued.ACCEPTED, queue.enqueue(POST, otherOrigin, replacement, jobs));
-        assertEquals(PrismCaptureOutbox.Completion.REMOVED, queue.complete(entry, false));
+        assertEquals(PrismCaptureOutbox.Completion.REMOVED, queue.complete(entry, Outcome.SAVED));
         assertEquals(replacement.operationId(), jobs.operationAt(0));
         queue.clear(jobs);
         assertTrue(jobs.active.isEmpty());
@@ -109,6 +113,66 @@ public class PrismCaptureOutboxTest {
         assertTrue(jobs.occupied(0));
     }
 
+    @Test
+    public void keepsRetryingWhilePrismIsUnreachable() throws Exception {
+        var queue = new PrismCaptureOutbox(temporary.newFolder().toPath());
+        PrismCaptureRequest request = PrismPostCapture.prepare(POST, null);
+        queue.enqueue(POST, CONNECTION, request, new Jobs());
+        for (int attempt = 0; attempt < 50; attempt++) {
+            assertEquals(PrismCaptureOutbox.Completion.RETRY,
+                    queue.complete(queue.load(0, request.operationId()), Outcome.NETWORK_ERROR));
+        }
+        assertEquals(0, queue.load(0, request.operationId()).failures);
+    }
+
+    @Test
+    public void resumesASaveStoredJustBeforeTheProcessDied() throws Exception {
+        Path directory = temporary.newFolder().toPath();
+        Jobs jobs = new Jobs();
+        jobs.dieOnSchedule = true;
+        PrismCaptureRequest request = PrismPostCapture.prepare(POST, null);
+        assertThrows(IllegalStateException.class,
+                () -> new PrismCaptureOutbox(directory).enqueue(POST, CONNECTION, request, jobs));
+
+        Jobs restarted = new Jobs();
+        var reopened = new PrismCaptureOutbox(directory);
+        reopened.resume(restarted);
+        reopened.resume(restarted);
+        assertEquals(Map.of(0, request.operationId()), restarted.active);
+        assertEquals(request.json(), reopened.load(0, request.operationId()).request.json());
+    }
+
+    @Test
+    public void keepsAFailedSaveUntilItIsRetriedOrDiscarded() throws Exception {
+        var queue = new PrismCaptureOutbox(temporary.newFolder().toPath());
+        Jobs jobs = new Jobs();
+        UUID tag = UUID.randomUUID();
+        PrismCaptureRequest request = PrismPostCapture.prepareEdited(POST, "example", "My title", tag);
+        queue.enqueue(POST, CONNECTION, request, jobs);
+        assertEquals(PrismCaptureOutbox.Completion.FAILED,
+                queue.complete(queue.load(0, request.operationId()), Outcome.REJECTED));
+        jobs.active.clear();
+
+        queue.resume(jobs);
+        assertTrue(jobs.active.isEmpty());
+        assertEquals(List.of(Outcome.REJECTED), queue.failures());
+
+        var current = connection("https://other-prism.example", ID);
+        assertEquals(List.of(POST), queue.retryFailed(current, jobs));
+        assertTrue(queue.failures().isEmpty());
+        var retried = queue.load(0, jobs.operationAt(0));
+        assertTrue(retried.belongsTo(current));
+        assertEquals(0, retried.failures);
+        assertNotEquals(request.operationId(), retried.request.operationId());
+        assertNotEquals(request.bookmarkId(), retried.request.bookmarkId());
+        assertTrue(retried.request.json().contains("My title"));
+        assertTrue(retried.request.json().contains(tag.toString()));
+
+        queue.complete(retried, Outcome.REJECTED);
+        queue.discardFailed();
+        assertTrue(queue.failures().isEmpty());
+    }
+
     private static PrismConnection connection(String origin, String id) {
         return PrismConnection.verified(URI.create(origin), id, "prismext." + id + "." + "A".repeat(43));
     }
@@ -116,6 +180,7 @@ public class PrismCaptureOutboxTest {
     private static final class Jobs implements PrismCaptureOutbox.Jobs {
         final Map<Integer, UUID> active = new HashMap<>();
         boolean reject;
+        boolean dieOnSchedule;
         int hostSlot = -1;
 
         @Override public UUID operationAt(int slot) { return active.get(slot); }
@@ -123,6 +188,7 @@ public class PrismCaptureOutboxTest {
 
         @Override
         public boolean schedule(int slot, UUID operation) {
+            if (dieOnSchedule) throw new IllegalStateException("process died");
             return !reject && !occupied(slot) && active.putIfAbsent(slot, operation) == null;
         }
 

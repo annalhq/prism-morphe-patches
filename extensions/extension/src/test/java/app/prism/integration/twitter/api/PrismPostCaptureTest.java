@@ -35,11 +35,15 @@ public class PrismPostCaptureTest {
     }
 
     @Test
-    public void surfacesAuthenticationPermissionAndProtocolFailuresWithoutRetrying() {
+    public void surfacesAuthenticationAndPermissionFailuresWithoutRetrying() {
         assertOutcome(http(401), PrismPostCapture.Outcome.AUTH_REQUIRED, false);
         assertOutcome(http(403), PrismPostCapture.Outcome.REJECTED, false);
-        assertOutcome(new ProtocolException(), PrismPostCapture.Outcome.UNCONFIRMED, false);
-        assertOutcome(new SSLHandshakeException("certificate error"), PrismPostCapture.Outcome.UNCONFIRMED, false);
+    }
+
+    @Test
+    public void retriesAReplyThatLeavesTheSaveUnconfirmed() {
+        assertOutcome(new ProtocolException(), PrismPostCapture.Outcome.UNCONFIRMED, true);
+        assertOutcome(new SSLHandshakeException("certificate error"), PrismPostCapture.Outcome.UNCONFIRMED, true);
     }
 
     private static PrismHttpException http(int status) {

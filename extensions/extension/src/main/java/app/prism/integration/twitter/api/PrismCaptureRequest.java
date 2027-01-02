@@ -79,6 +79,13 @@ public final class PrismCaptureRequest {
         return bookmarkId;
     }
 
+    /** The same save under new IDs. Prism replays a stored rejection if the old operation ID is reused. */
+    PrismCaptureRequest renewed() throws JSONException {
+        JSONObject envelope = new JSONObject(json()).put("operationId", UUID.randomUUID().toString());
+        envelope.getJSONObject("command").put("id", UUID.randomUUID().toString());
+        return restore(envelope.toString());
+    }
+
     String json() throws JSONException {
         if (savedPayload != null) return savedPayload;
         JSONArray tagIds = new JSONArray();

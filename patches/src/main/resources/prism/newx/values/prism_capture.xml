@@ -4,6 +4,11 @@
     <string name="prism_capture_edit_action">Edit Prism title and tag</string>
     <string name="prism_capture_invalid_title">Enter a title of up to 500 characters.</string>
     <string name="prism_capture_already_pending">This post is already in the Prism queue.</string>
+    <string name="prism_capture_connection_changed">The Prism connection changed before this post was sent. Save it again.</string>
+    <string name="prism_capture_failed">Not saved to Prism.</string>
+    <string name="prism_capture_failed_many">%1$d posts not saved to Prism.</string>
+    <string name="prism_capture_retry">Retry</string>
+    <string name="prism_capture_dismiss">Dismiss</string>
     <string name="prism_capture_tag_connection_changed">The Prism connection changed. Reopen the editor to choose a tag.</string>
     <string name="prism_editor_title">Title</string>
     <string name="prism_editor_save">Save</string>
@@ -15,7 +20,7 @@
     <string name="prism_editor_no_tags">No tags on this Prism instance yet.</string>
     <string name="prism_editor_tags_not_paired">Pair Prism to choose tags.</string>
     <string name="prism_editor_tags_unavailable">Could not load Prism tags. Tap to retry or save without a tag.</string>
-    <string name="prism_capture_saved">Saved to Prism</string>
+    <string name="prism_capture_saved">Saved. Syncing to Prism.</string>
     <string name="prism_capture_already_saved">Already saved in Prism</string>
     <string name="prism_capture_post_unavailable">Could not find this post’s link.</string>
     <string name="prism_capture_not_paired">Prism is not paired on this device.</string>

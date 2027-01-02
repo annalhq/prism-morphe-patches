@@ -1,5 +1,6 @@
 package app.prism.integration.twitter.api;
 
+import app.prism.integration.twitter.api.PrismPostCapture.Outcome;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -10,6 +11,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -17,12 +20,12 @@ import org.json.JSONObject;
 /** Stores pending saves in app-private storage. Entries contain no authentication tokens. */
 final class PrismCaptureOutbox {
     private static final int CAPACITY = 32;
-    private static final int MAX_ATTEMPTS = 5;
+    private static final int MAX_ATTEMPTS = 10;
     private static final int MAX_ENTRY_BYTES = 8192;
     private static final Object PROCESS_LOCK = new Object();
 
     enum Queued { ACCEPTED, ALREADY_PENDING, UNAVAILABLE }
-    enum Completion { RETRY, FINISHED, REMOVED }
+    enum Completion { RETRY, SAVED, FAILED, REMOVED }
 
     interface Jobs {
         UUID operationAt(int slot);
@@ -37,14 +40,18 @@ final class PrismCaptureOutbox {
         final String origin;
         final UUID connectionId;
         final int failures;
+        /** Why delivery ended. Kept until the user retries or dismisses it, or null while pending. */
+        final Outcome failed;
         final PrismCaptureRequest request;
 
-        Entry(int slot, String postId, String origin, UUID connectionId, int failures, PrismCaptureRequest request) {
+        Entry(int slot, String postId, String origin, UUID connectionId, int failures, Outcome failed,
+                PrismCaptureRequest request) {
             this.slot = slot;
             this.postId = postId;
             this.origin = origin;
             this.connectionId = connectionId;
             this.failures = failures;
+            this.failed = failed;
             this.request = request;
         }
 
@@ -67,6 +74,11 @@ final class PrismCaptureOutbox {
             boolean scheduled = true;
             for (int slot = 0; slot < CAPACITY; slot++) {
                 Entry entry = read(slot);
+                if (entry != null && entry.failed != null) {
+                    if (!entry.postId.equals(postId)) continue;
+                    Files.deleteIfExists(file(slot));
+                    entry = null;
+                }
                 if (entry != null && !entry.belongsTo(connection)) {
                     Files.deleteIfExists(file(slot));
                     jobs.cancel(slot, entry.request.operationId());
@@ -85,16 +97,28 @@ final class PrismCaptureOutbox {
                 }
             }
             if (pending) return scheduled ? Queued.ALREADY_PENDING : Queued.UNAVAILABLE;
-            if (freeSlot == -1 || !jobs.schedule(freeSlot, request.operationId())) return Queued.UNAVAILABLE;
+            if (freeSlot == -1) return Queued.UNAVAILABLE;
 
-            // Arm delivery while holding the outbox lock so a running job cannot read before the write completes.
-            try {
-                write(new Entry(freeSlot, postId, connection.origin().toString(), connection.connectionId(), 0, request));
-            } catch (IOException error) {
-                jobs.cancel(freeSlot, request.operationId());
-                throw error;
+            // Store first: if the process dies before the job is scheduled, resume() picks the save up.
+            write(new Entry(freeSlot, postId, connection.origin().toString(), connection.connectionId(), 0, null,
+                    request));
+            if (jobs.schedule(freeSlot, request.operationId())) return Queued.ACCEPTED;
+            Files.deleteIfExists(file(freeSlot));
+            return Queued.UNAVAILABLE;
+        });
+    }
+
+    /** Schedules stored saves to run now, whether their job was lost in a force stop or is backing off. */
+    void resume(Jobs jobs) throws IOException {
+        locked(() -> {
+            for (int slot = 0; slot < CAPACITY; slot++) {
+                Entry entry = read(slot);
+                if (entry == null || entry.failed != null) continue;
+                UUID operation = entry.request.operationId();
+                jobs.cancel(slot, operation);
+                jobs.schedule(slot, operation);
             }
-            return Queued.ACCEPTED;
+            return null;
         });
     }
 
@@ -103,19 +127,67 @@ final class PrismCaptureOutbox {
         return locked(() -> matching(slot, operation));
     }
 
-    Completion complete(Entry entry, boolean retry) throws IOException {
+    /** An unreachable Prism is retried without limit. Other retries stop after MAX_ATTEMPTS. */
+    Completion complete(Entry entry, Outcome outcome) throws IOException {
         return locked(() -> {
             Entry current = matching(entry.slot, entry.request.operationId());
             if (current == null) return Completion.REMOVED;
-            int failures = current.failures + 1;
-            if (retry && failures < MAX_ATTEMPTS) {
-                write(new Entry(current.slot, current.postId, current.origin, current.connectionId, failures,
-                        current.request));
-                return Completion.RETRY;
+            if (outcome == Outcome.SAVED || outcome == Outcome.ALREADY_SAVED) {
+                Files.delete(file(current.slot));
+                return Completion.SAVED;
             }
-            Files.delete(file(current.slot));
-            return Completion.FINISHED;
+            if (outcome.isUnreachable()) return Completion.RETRY;
+            int failures = current.failures + 1;
+            boolean retry = outcome.canRetry() && failures < MAX_ATTEMPTS;
+            write(new Entry(current.slot, current.postId, current.origin, current.connectionId, failures,
+                    retry ? null : outcome, current.request));
+            return retry ? Completion.RETRY : Completion.FAILED;
         });
+    }
+
+    List<Outcome> failures() throws IOException {
+        return locked(() -> {
+            List<Outcome> failures = new ArrayList<>();
+            for (Entry entry : failedEntries()) failures.add(entry.failed);
+            return failures;
+        });
+    }
+
+    /** Queues every failed save again for the current connection. Returns their post IDs. */
+    List<String> retryFailed(PrismConnection connection, Jobs jobs) throws IOException {
+        return locked(() -> {
+            List<String> posts = new ArrayList<>();
+            for (Entry entry : failedEntries()) {
+                if (jobs.occupied(entry.slot)) continue;
+                PrismCaptureRequest request;
+                try {
+                    request = entry.request.renewed();
+                } catch (JSONException error) {
+                    throw new IOException("Could not renew the failed Prism save.", error);
+                }
+                write(new Entry(entry.slot, entry.postId, connection.origin().toString(), connection.connectionId(), 0,
+                        null, request));
+                if (jobs.schedule(entry.slot, request.operationId())) posts.add(entry.postId);
+                else write(entry);
+            }
+            return posts;
+        });
+    }
+
+    void discardFailed() throws IOException {
+        locked(() -> {
+            for (Entry entry : failedEntries()) Files.deleteIfExists(file(entry.slot));
+            return null;
+        });
+    }
+
+    private List<Entry> failedEntries() throws IOException {
+        List<Entry> failed = new ArrayList<>();
+        for (int slot = 0; slot < CAPACITY; slot++) {
+            Entry entry = read(slot);
+            if (entry != null && entry.failed != null) failed.add(entry);
+        }
+        return failed;
     }
 
     void clear(Jobs jobs) throws IOException {
@@ -136,7 +208,7 @@ final class PrismCaptureOutbox {
 
     private Entry matching(int slot, UUID operation) throws IOException {
         Entry entry = read(slot);
-        return entry != null && entry.request.operationId().equals(operation) ? entry : null;
+        return entry != null && entry.failed == null && entry.request.operationId().equals(operation) ? entry : null;
     }
 
     private Entry read(int slot) throws IOException {
@@ -146,6 +218,7 @@ final class PrismCaptureOutbox {
             JSONObject json = new JSONObject(new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
             return new Entry(slot, json.getString("postId"), json.getString("origin"),
                     UUID.fromString(json.getString("connectionId")), json.getInt("failures"),
+                    json.has("failed") ? Outcome.valueOf(json.getString("failed")) : null,
                     PrismCaptureRequest.restore(json.getString("request")));
         } catch (NoSuchFileException empty) {
             return null;
@@ -159,6 +232,7 @@ final class PrismCaptureOutbox {
         try {
             bytes = new JSONObject().put("postId", entry.postId).put("origin", entry.origin)
                     .put("connectionId", entry.connectionId.toString()).put("failures", entry.failures)
+                    .put("failed", entry.failed == null ? null : entry.failed.name())
                     .put("request", entry.request.json()).toString().getBytes(StandardCharsets.UTF_8);
         } catch (JSONException error) {
             throw new IOException("Could not encode the pending Prism save.", error);

@@ -22,7 +22,7 @@ Use **Connection** to rename the device, test the connection, or disconnect. The
 
 ## Save a post
 
-Tap **Save to Prism** to queue a background save. On the inline button, press and hold to replace the suggested title, optionally **Add tag**, then tap **Save** or use the keyboard’s **Done** action. A filled icon marks posts confirmed by Prism during this session.
+Tap **Save to Prism** to queue a background save. On the inline button, press and hold to replace the suggested title, optionally **Add tag**, then tap **Save** or use the keyboard’s **Done** action. The icon fills as soon as you tap. If Prism ultimately can’t accept the save, the icon clears and a notice in NewX offers **Retry**.
 
 Set **Piko Settings → Prism → Title template** to customize quick saves. Tap `{username}` or `{display_name}` to insert a field. For example, `twt by {username}` becomes `twt by @example`.
 

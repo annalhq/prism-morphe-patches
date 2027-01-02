@@ -58,12 +58,20 @@ public final class PrismCaptureJob extends JobService {
                 tag == null ? null : tag.id()), true, tag);
     }
 
+    /** Call once per app start: resumes stored saves and offers to retry failed ones. */
+    public static void resume(Context context) {
+        onQueue(() -> outbox(context).resume(new AndroidJobs(context)));
+        showFailures(context);
+    }
+
+    /** Main thread only. */
     private static void submit(Context context, String postId, Supplier<PrismCaptureRequest> request, boolean edited,
             PrismConnectionClient.Tag tag) {
+        PrismSavedPosts.markTapped(postId);
         try {
             ENQUEUE.execute(() -> persist(context, postId, request.get(), edited, tag));
         } catch (RejectedExecutionException busy) {
-            feedback(context, Outcome.BUSY);
+            notSaved(context, postId, Outcome.BUSY);
         }
     }
 
@@ -72,6 +80,7 @@ public final class PrismCaptureJob extends JobService {
         MAIN.post(() -> {
             PrismSavedPosts.refreshStates();
             PrismSaveConfirmation.dismiss();
+            PrismSaveConfirmation.dismissFailed();
         });
         try {
             outbox(context).clear(new AndroidJobs(context));
@@ -83,7 +92,7 @@ public final class PrismCaptureJob extends JobService {
     private static void persist(Context context, String postId, PrismCaptureRequest request, boolean edited,
             PrismConnectionClient.Tag tag) {
         if (request == null) {
-            feedback(context, Outcome.POST_UNAVAILABLE);
+            notSaved(context, postId, Outcome.POST_UNAVAILABLE);
             return;
         }
 
@@ -91,27 +100,34 @@ public final class PrismCaptureJob extends JobService {
         try {
             connection = new PrismConnectionStore(context).load();
         } catch (IOException error) {
-            feedback(context, Outcome.CONNECTION_UNREADABLE);
+            notSaved(context, postId, Outcome.CONNECTION_UNREADABLE);
             return;
         }
         if (connection == null) {
-            feedback(context, Outcome.NOT_PAIRED);
+            notSaved(context, postId, Outcome.NOT_PAIRED);
             return;
         }
         if (tag != null && !tag.belongsTo(connection)) {
-            feedback(context, Outcome.TAG_CONNECTION_CHANGED);
+            notSaved(context, postId, Outcome.TAG_CONNECTION_CHANGED);
             return;
         }
 
         try {
             var queued = outbox(context).enqueue(postId, connection, request, new AndroidJobs(context));
             if (queued == PrismCaptureOutbox.Queued.UNAVAILABLE) {
-                feedback(context, Outcome.BUSY);
+                notSaved(context, postId, Outcome.BUSY);
             } else if (edited && queued == PrismCaptureOutbox.Queued.ALREADY_PENDING) {
                 feedback(context, Outcome.ALREADY_PENDING);
+            } else {
+                MAIN.post(() -> {
+                    PrismSaveConfirmation.show(false);
+                    // This tap may have replaced a failed save.
+                    PrismSaveConfirmation.dismissFailed();
+                });
+                showFailures(context);
             }
         } catch (IOException | IllegalStateException | IllegalArgumentException | SecurityException error) {
-            feedback(context, Outcome.QUEUE_UNAVAILABLE);
+            notSaved(context, postId, Outcome.QUEUE_UNAVAILABLE);
         }
     }
 
@@ -143,7 +159,7 @@ public final class PrismCaptureJob extends JobService {
             PrismCaptureOutbox queue = outbox(this);
             PrismCaptureOutbox.Entry entry = queue.load(slot, delivery.operation);
             if (entry == null) {
-                finish(delivery, false, null, null);
+                finish(delivery, false, null);
                 return;
             }
 
@@ -153,36 +169,88 @@ public final class PrismCaptureJob extends JobService {
                 PrismConnection connection = new PrismConnectionStore(this).load();
                 outcome = entry.belongsTo(connection)
                         ? PrismPostCapture.send(connection, entry.request, delivery::track)
-                        : null;
+                        : Outcome.CONNECTION_CHANGED;
             } catch (IOException error) {
                 outcome = Outcome.CONNECTION_UNREADABLE;
             }
             if (delivery.stopped) return;
 
-            var completion = queue.complete(entry, outcome != null && outcome.canRetry());
-            Outcome terminal = completion == PrismCaptureOutbox.Completion.FINISHED ? outcome : null;
-            Runnable confirmation = terminal == Outcome.SAVED || terminal == Outcome.ALREADY_SAVED ? () -> {
-                if (PrismSavedPosts.confirm(entry.postId, generation)) {
-                    PrismSaveConfirmation.show(terminal == Outcome.ALREADY_SAVED);
+            var completion = queue.complete(entry, outcome);
+            boolean alreadySaved = outcome == Outcome.ALREADY_SAVED;
+            finish(delivery, completion == PrismCaptureOutbox.Completion.RETRY, () -> {
+                if (completion == PrismCaptureOutbox.Completion.SAVED) {
+                    PrismSavedPosts.confirm(entry.postId, generation);
+                    if (alreadySaved) PrismSaveConfirmation.showAlreadySaved();
+                } else if (completion == PrismCaptureOutbox.Completion.FAILED) {
+                    PrismSavedPosts.revert(entry.postId);
+                    showFailures(this);
                 }
-            } : null;
-            finish(delivery, completion == PrismCaptureOutbox.Completion.RETRY, terminal, confirmation);
+            });
         } catch (IOException error) {
-            finish(delivery, false, Outcome.QUEUE_UNAVAILABLE, null);
+            finish(delivery, false, () -> feedback(this, Outcome.QUEUE_UNAVAILABLE));
         }
     }
 
-    private void finish(Delivery delivery, boolean retry, Outcome outcome, Runnable confirmation) {
+    private void finish(Delivery delivery, boolean retry, Runnable result) {
         MAIN.post(() -> {
             if (!running.remove(delivery.parameters.getJobId(), delivery)) return;
             jobFinished(delivery.parameters, retry);
-            if (confirmation != null) confirmation.run();
-            else if (outcome != null) feedback(this, outcome);
+            if (result != null) result.run();
         });
     }
 
     private static PrismCaptureOutbox outbox(Context context) throws IOException {
         return new PrismCaptureOutbox(PrismConnectionStore.storageDirectory(context).resolve("outbox"));
+    }
+
+    private static void notSaved(Context context, String postId, Outcome outcome) {
+        MAIN.post(() -> PrismSavedPosts.revert(postId));
+        feedback(context, outcome);
+    }
+
+    /** Shows the retry notice if any save has failed. It waits for NewX to be on screen. */
+    public static void showFailures(Context context) {
+        onQueue(() -> {
+            var failures = outbox(context).failures();
+            if (failures.isEmpty()) return;
+            MAIN.post(() -> PrismSaveConfirmation.showFailed(failures.size(),
+                    failures.contains(Outcome.AUTH_REQUIRED)));
+        });
+    }
+
+    public static void retryFailed(Context context) {
+        onQueue(() -> {
+            PrismConnection connection = new PrismConnectionStore(context).load();
+            if (connection == null) {
+                feedback(context, Outcome.NOT_PAIRED);
+                return;
+            }
+            var posts = outbox(context).retryFailed(connection, new AndroidJobs(context));
+            MAIN.post(() -> posts.forEach(PrismSavedPosts::markTapped));
+        });
+    }
+
+    public static void discardFailed(Context context) {
+        onQueue(() -> outbox(context).discardFailed());
+    }
+
+    /** Runs follow-up queue work. If it fails, the saves stay stored for the next app start. */
+    private static void onQueue(QueueWork work) {
+        try {
+            ENQUEUE.execute(() -> {
+                try {
+                    work.run();
+                } catch (IOException | IllegalStateException | IllegalArgumentException | SecurityException error) {
+                    // Nothing was removed from storage.
+                }
+            });
+        } catch (RejectedExecutionException busy) {
+            // As above.
+        }
+    }
+
+    private interface QueueWork {
+        void run() throws IOException;
     }
 
     private static void feedback(Context context, Outcome outcome) {

@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.net.ProtocolException;
 import java.net.URI;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import okhttp3.Call;
+import okhttp3.ConnectionPool;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -18,11 +20,17 @@ public final class PrismCaptureClient {
     private static final String BOOKMARKS_PATH = "/api/v1/extension/bookmarks";
     private static final int MAX_RESPONSE_BYTES = 1_048_576;
 
+    // One client keeps its connection open between saves. Resending on a stale connection is safe
+    // because Prism answers a repeated operation ID with the stored result.
+    private static final OkHttpClient SHARED = PrismHttp.client(new OkHttpClient.Builder()
+            .connectionPool(new ConnectionPool(1, 1, TimeUnit.MINUTES))).newBuilder().retryOnConnectionFailure(true).build();
+
     private final URI origin;
     private final OkHttpClient http;
 
     public PrismCaptureClient(String origin) {
-        this(origin, new OkHttpClient.Builder());
+        this.origin = PrismHttp.origin(origin);
+        http = SHARED;
     }
 
     PrismCaptureClient(String origin, OkHttpClient.Builder builder) {

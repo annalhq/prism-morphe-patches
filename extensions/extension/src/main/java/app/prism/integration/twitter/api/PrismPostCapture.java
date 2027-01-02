@@ -16,10 +16,15 @@ final class PrismPostCapture {
     enum Outcome {
         SAVED, ALREADY_SAVED, POST_UNAVAILABLE, NOT_PAIRED, CONNECTION_UNREADABLE, AUTH_REQUIRED,
         BUSY, QUEUE_UNAVAILABLE, TIMED_OUT, NETWORK_ERROR, SERVER_ERROR, UNCONFIRMED, REJECTED,
-        ALREADY_PENDING, TAG_CONNECTION_CHANGED, INVALID_TITLE;
+        ALREADY_PENDING, CONNECTION_CHANGED, TAG_CONNECTION_CHANGED, INVALID_TITLE;
 
         boolean canRetry() {
-            return this == TIMED_OUT || this == NETWORK_ERROR || this == SERVER_ERROR;
+            return isUnreachable() || this == SERVER_ERROR || this == CONNECTION_UNREADABLE || this == UNCONFIRMED;
+        }
+
+        /** Nothing is known to be wrong with the save itself, so waiting does not use up its attempts. */
+        boolean isUnreachable() {
+            return this == TIMED_OUT || this == NETWORK_ERROR;
         }
     }
 
@@ -60,7 +65,8 @@ final class PrismPostCapture {
     static Outcome failed(IOException error) {
         if (error instanceof PrismHttpException http) {
             if (http.statusCode() == 401) return Outcome.AUTH_REQUIRED;
-            if (http.statusCode() == 429 || http.statusCode() >= 500) return Outcome.SERVER_ERROR;
+            if (http.statusCode() == 408 || http.statusCode() == 425 || http.statusCode() == 429
+                    || http.statusCode() >= 500) return Outcome.SERVER_ERROR;
             return Outcome.REJECTED;
         }
         if (error instanceof ProtocolException || error instanceof SSLHandshakeException
